@@ -1,8 +1,8 @@
 # 普泉精舍 2027 行事曆
 
-線上行事曆、離線版與 iPhone 主畫面入口。
+線上行事曆與 iPhone 主畫面入口。
 
-> 請保持為**私人（Private）**儲存庫。離線版內含內部活動與培訓資料。
+> 本儲存庫為**公開**。請勿放入離線版、活動資料、法師班表或部署代碼。
 
 ## 資料夾
 
@@ -10,8 +10,7 @@
 |---|---|---|
 | `apps-script/Code.gs` | 後端：讀取與寫回 Google 試算表 | v1.0 |
 | `apps-script/Index.html` | 線上版網頁 | v1.2 |
-| `offline/2027行事曆_離線版.html` | 單一檔案、唯讀，活動資料截至 2027/1/1 | v1.0 |
-| `home-screen/` | iPhone 主畫面入口頁與圖示，已發布在 vihara-platform 的 `calendar/` | v1.0 |
+| `home-screen/` | iPhone 主畫面入口頁與圖示，由本儲存庫的 GitHub Pages 發布 | v1.0 |
 | `assets/` | Logo 原始檔 | |
 
 ## 資料來源
