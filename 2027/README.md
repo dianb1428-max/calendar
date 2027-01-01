@@ -8,14 +8,14 @@
 
 | 位置 | 內容 | 版本 |
 |---|---|---|
-| `apps-script/Code.gs` | 後端：讀取與寫回 Google 試算表 | v1.0 |
-| `apps-script/Index.html` | 線上版網頁 | v1.2 |
+| `apps-script/Code.gs` | 後端：讀取與寫回 Google 試算表 | v1.1 |
+| `apps-script/Index.html` | 線上版網頁 | v1.3 |
 | `home-screen/` | iPhone 主畫面入口頁與圖示，由本儲存庫的 GitHub Pages 發布 | v1.0 |
 | `assets/` | Logo 原始檔 | |
 
 ## 資料來源
 
-線上版的活動、狀態存在 Google 試算表「活動」工作表，不在本儲存庫。農曆、節氣、國定假日寫在 `Index.html` 內。
+線上版的活動與狀態、法師班表、調班，分別存在 Google 試算表的「活動」「法師班表」「調班」工作表，不在本儲存庫。農曆、節氣、國定假日寫在 `Index.html` 內。
 
 ## 更新線上版
 

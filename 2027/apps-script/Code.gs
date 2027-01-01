@@ -2,9 +2,9 @@
  * @OnlyCurrentDoc
  *
  * 普泉精舍 2027 線上行事曆：後端程式
- * 版本：v1.0（2027-01-01）
+ * 版本：v1.1（2027-01-01：加入法師班表與調班）
  *
- * 用途：讀取本試算表「活動」工作表，提供給網頁 Index.html 顯示，並把網頁上的狀態修改寫回。
+ * 用途：讀取本試算表「活動」「法師班表」「調班」工作表，提供給網頁 Index.html 顯示，並把網頁上的狀態修改寫回。
  * 安裝：在試算表選「擴充功能 > Apps Script」，把本檔貼到 Code.gs（程式碼.gs）。
  * 權限：@OnlyCurrentDoc 讓程式只能存取這一份試算表，不能讀取雲端硬碟的其他檔案。
  */
@@ -14,6 +14,11 @@ const str工作表名稱 = '活動';
 const str時區 = 'Asia/Taipei';
 const arr類別清單 = ['中台活動', '中台培訓', '精舍活動', '精舍課程'];
 const arr狀態清單 = ['', '已結束', '未結束', '已取消']; // 空白代表依日期自動判斷
+const str班表名稱 = '法師班表';
+const str調班名稱 = '調班';
+const arr班表欄位 = ['生效日', '結束日', '時間', '工作', '簡稱', '每天', '一', '二', '三', '四', '五', '六', '日', '隨堂顯示', '備註'];
+const arr調班欄位 = ['日期', '結束日期', '班別', '原法師', '改由', '備註'];
+const arr隨堂顯示清單 = ['', '有課才顯示', '依班表顯示'];
 const arr必要欄位 = ['編號', '開始日期', '結束日期', '類別', '日曆簡稱', '正式名稱', '狀態', '備註'];
 
 /* ---------- 網頁入口 ----------
@@ -40,7 +45,7 @@ function apiSetStatus(str編號, str新狀態) {
 /* ---------- 資料處理 ---------- */
 
 /**
- * v1.0 讀取「活動」工作表並逐列檢查。
+ * v1.1 讀取「活動」工作表並逐列檢查，再附上法師班表。
  * 格式有誤的列不會中斷程式，而是收進「問題」清單，由網頁提示使用者修正。
  */
 function 取得行事曆資料_() {
@@ -89,7 +94,106 @@ function 取得行事曆資料_() {
     });
   }
 
-  return { 活動: arr活動, 問題: arr問題, 試算表網址: obj試算表.getUrl() };
+  const obj班表 = 取得班表_(obj試算表, str試算表時區, arr問題);
+  return { 活動: arr活動, 班表: obj班表, 問題: arr問題, 試算表網址: obj試算表.getUrl() };
+}
+
+/* ---------- 法師班表 ---------- */
+
+/**
+ * v1.0 讀取「法師班表」與「調班」。
+ * 沒有「法師班表」工作表，或班表讀取失敗時，活動仍照常顯示，只在「問題」中說明。
+ */
+function 取得班表_(obj試算表, str試算表時區, arr問題) {
+  const obj班表頁 = obj試算表.getSheetByName(str班表名稱);
+  if (!obj班表頁) return null;
+  try {
+    const arr全部 = obj班表頁.getDataRange().getValues();
+    // 第一列可指定月曆格子上要顯示哪位法師的班；留空就不顯示
+    const arr首列 = arr全部[0].map((any值) => String(any值).trim()).filter((str值) => str值);
+    const str顯示法師 = arr首列[0] === '月曆上顯示誰的班' ? (arr首列[1] || '') : '';
+    return {
+      顯示法師: str顯示法師,
+      班次: 讀取班次_(arr全部, str試算表時區, arr問題),
+      調班: 讀取調班_(obj試算表.getSheetByName(str調班名稱), str試算表時區, arr問題)
+    };
+  } catch (err) {
+    arr問題.push('法師班表無法讀取，暫時不顯示：' + err.message);
+    return null;
+  }
+}
+
+/** v1.0 逐列讀取班次。一列是一個班，七天的負責法師放在「一」到「日」欄。 */
+function 讀取班次_(arr全部, str試算表時區, arr問題) {
+  const { int標題列, obj欄位 } = 尋找標題列_(arr全部, arr班表欄位, str班表名稱);
+  const arr班次 = [];
+  for (let int列 = int標題列 + 1; int列 < arr全部.length; int列++) {
+    const arr列 = arr全部[int列];
+    const 取文字 = (str欄名) => String(arr列[obj欄位[str欄名]]).trim();
+    if (arr列.every((any值) => String(any值).trim() === '')) continue;
+
+    const str列標示 = '「' + str班表名稱 + '」第 ' + (int列 + 1) + ' 列：';
+    const str生效 = 轉為日期文字_(arr列[obj欄位['生效日']], str試算表時區);
+    const str結束 = 轉為日期文字_(arr列[obj欄位['結束日']], str試算表時區);
+    const str隨堂顯示 = 取文字('隨堂顯示');
+    if (!str生效 || !str結束) { arr問題.push(str列標示 + '生效日或結束日空白或格式有誤，未顯示。'); continue; }
+    if (str結束 < str生效) { arr問題.push(str列標示 + '結束日早於生效日，未顯示。'); continue; }
+    if (!取文字('工作') || !取文字('簡稱')) { arr問題.push(str列標示 + '工作或簡稱沒有填寫，未顯示。'); continue; }
+    if (arr隨堂顯示清單.indexOf(str隨堂顯示) < 0) arr問題.push(str列標示 + '隨堂顯示不在清單內，暫時依班表顯示。');
+
+    arr班次.push({
+      生效: str生效,
+      結束: str結束,
+      時間: 取文字('時間'),
+      工作: 取文字('工作'),
+      簡稱: 取文字('簡稱'),
+      每天: 取文字('每天'),
+      七天: ['日', '一', '二', '三', '四', '五', '六'].map(取文字), // 順序與網頁的星期編號相同，0 是星期日
+      有課才顯示: str隨堂顯示 === '有課才顯示',
+      依班表: str隨堂顯示 === '依班表顯示',
+      備註: 取文字('備註')
+    });
+  }
+  return arr班次;
+}
+
+/** v1.0 逐列讀取調班：在指定日期把「原法師」換成「改由」。班別留空代表當天全部的班。 */
+function 讀取調班_(obj調班頁, str試算表時區, arr問題) {
+  if (!obj調班頁) return [];
+  const arr全部 = obj調班頁.getDataRange().getValues();
+  const { int標題列, obj欄位 } = 尋找標題列_(arr全部, arr調班欄位, str調班名稱);
+  const arr調班 = [];
+  for (let int列 = int標題列 + 1; int列 < arr全部.length; int列++) {
+    const arr列 = arr全部[int列];
+    const 取文字 = (str欄名) => String(arr列[obj欄位[str欄名]]).trim();
+    if (arr列.every((any值) => String(any值).trim() === '')) continue;
+
+    const str列標示 = '「' + str調班名稱 + '」第 ' + (int列 + 1) + ' 列：';
+    const str開始 = 轉為日期文字_(arr列[obj欄位['日期']], str試算表時區);
+    const any結束 = arr列[obj欄位['結束日期']];
+    const str結束 = any結束 === '' ? str開始 : 轉為日期文字_(any結束, str試算表時區);
+    if (!str開始 || !str結束) { arr問題.push(str列標示 + '日期空白或格式有誤，沒有套用。'); continue; }
+    if (str結束 < str開始) { arr問題.push(str列標示 + '結束日期早於日期，沒有套用。'); continue; }
+    if (!取文字('原法師') || !取文字('改由')) { arr問題.push(str列標示 + '原法師或改由沒有填寫，沒有套用。'); continue; }
+
+    arr調班.push({
+      列標示: str列標示, 開始: str開始, 結束: str結束, 班別: 取文字('班別'),
+      原法師: 取文字('原法師'), 改由: 取文字('改由'), 備註: 取文字('備註')
+    });
+  }
+  return arr調班;
+}
+
+/** v1.0 找出含有全部必要欄名的標題列，標題上方可以放說明文字。 */
+function 尋找標題列_(arr全部, arr欄名, str頁名) {
+  const int標題列 = arr全部.findIndex((arr列) => {
+    const arr文字 = arr列.map((any值) => String(any值).trim());
+    return arr欄名.every((str欄) => arr文字.indexOf(str欄) >= 0);
+  });
+  if (int標題列 < 0) throw new Error('「' + str頁名 + '」找不到完整的標題列，需要的欄位：' + arr欄名.join('、'));
+  const obj欄位 = {};
+  arr全部[int標題列].forEach((any標題, int欄) => { obj欄位[String(any標題).trim()] = int欄; });
+  return { int標題列: int標題列, obj欄位: obj欄位 };
 }
 
 /**

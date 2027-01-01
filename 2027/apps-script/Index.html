@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <base target="_top">
-<!-- 普泉精舍 2027 線上行事曆：網頁 v1.2（2027-01-01：點日期可列出當天活動、加上 Logo）。配色、農曆、節氣、國定假日與人物圖案沿用 2027 年曆 v9。 -->
+<!-- 普泉精舍 2027 線上行事曆：網頁 v1.3（2027-01-01：加入法師班表與調班）。配色、農曆、節氣、國定假日與人物圖案沿用 2027 年曆 v9。 -->
 <style>
 :root{--ink:#1a1a1a;--mute:#6d6a66;--line:#d9d4cc;--paper:#fff;--bg:#f6f4f0;--red:#d0101c;--sun:#fdeef1;--sat:#ebf4fb;--blue:#1f3fa8;--gold:#ffd54a}
 *{box-sizing:border-box}
@@ -66,6 +66,19 @@ h1 b{color:var(--red);font:800 36px/1 Arial,sans-serif}
 .cancel{background:#fff!important;color:#a30d17!important;box-shadow:inset 0 0 0 1px #d0101c}
 .tag{display:inline-block;background:#d0101c;color:#fff;border-radius:3px;font-size:11px;font-weight:700;padding:0 5px;margin-right:5px}
 .dots{display:none}
+/* 法師班表 */
+.duty{pointer-events:none;margin:0 8px;font-size:12px;line-height:1.35;color:#7a3b00;min-width:0;overflow-wrap:anywhere;z-index:1}
+.duty.past{color:var(--mute)}
+.filters .k5{background:#ffe8cc;color:#7a3b00}
+.today-duty{display:none;background:#ffe8cc;color:#7a3b00;border-radius:8px;padding:9px 12px;margin:0 0 12px}
+.roster{width:100%;border-collapse:collapse;margin-top:6px;font-size:14px}
+.roster td{border-top:1px solid var(--line);padding:6px 8px;vertical-align:top}
+.roster td:first-child{color:var(--mute);white-space:nowrap;font-size:13px;padding-top:7px}
+.roster td:nth-child(2){white-space:nowrap}
+.roster tr.me td{background:#ffe8cc;font-weight:700}
+.roster small{display:block;color:var(--mute);font-size:12px;font-weight:400}
+.swap{display:inline-block;background:#7a3b00;color:#fff;border-radius:3px;font-size:11px;font-weight:700;padding:0 5px;margin-left:6px}
+.sect{font-size:15px;margin:18px 0 0}
 /* 手機用的活動清單 */
 .list{display:none;margin-top:14px}
 .list h3{font-size:16px;margin:0 0 8px}
@@ -130,7 +143,7 @@ dialog::backdrop{background:#0007}
  .head{flex-direction:column;gap:0;padding:3px 1px;min-height:58px;text-align:center}
  .num{font-size:18px}.sub{font-size:11px}.fest{font-size:10px;letter-spacing:-.4px}.head img{display:none}
  .dots{display:flex}.dots .pts{margin:2px}
- .list{display:block}
+ .list,.today-duty{display:block}.week>.duty{display:none}
 }
 @media(max-width:480px){.year{grid-template-columns:1fr}}
 @media print{.tools,.months,.filters,.mtitle button{display:none}body{background:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
@@ -150,6 +163,7 @@ dialog::backdrop{background:#0007}
   <nav class="months" id="nav月份" aria-label="選擇月份"></nav>
   <div class="filters" id="div篩選" role="group" aria-label="依類別篩選"></div>
   <div id="div提示" aria-live="polite"></div>
+  <p class="today-duty" id="p今日班" hidden></p>
   <main id="main內容"><p class="none">正在讀取活動…</p></main>
 </div>
 <dialog id="dlg活動" aria-labelledby="h活動名稱"><div class="box" id="div活動內容"></div></dialog>
@@ -208,6 +222,8 @@ const arr狀態選項 = [
   ['已取消', '已取消', '保留在日曆上，加上「取消」標籤']
 ];
 let arr活動 = [];
+let obj班表 = null;        // 沒有班表工作表，或後端仍是舊版時為 null
+let bool顯示班 = 讀取記憶('顯示班', '是') === '是';
 let set隱藏 = new Set(讀取記憶('隱藏類別', []));
 let int檢視 = 0;          // 0 為全年，1–12 為月份
 let str目前活動 = '';      // 視窗中活動的編號
@@ -249,6 +265,91 @@ function 可見活動(str起, str迄) {
     .sort((a, b) => a.開始.localeCompare(b.開始) || b.結束.localeCompare(a.結束) || a.編號.localeCompare(b.編號));
 }
 
+/* ---------- 法師班表 ---------- */
+const obj班級 = { 初: '初級班', 中: '中級班', 高: '高級班', 研: '研經班' };
+const str分隔 = /([\/／、\s]+)/;
+
+/** v1.0 當天是否有該班級的課。已取消的課不算。 */
+function 當天有課(str日, str班級) {
+  return arr活動.some((o) => o.類別 === '精舍課程' && o.狀態 !== '已取消' && o.開始 <= str日 && o.結束 >= str日 && o.名稱.includes(str班級));
+}
+
+/** v1.0 依調班紀錄換人。每個人只依原班表換一次，兩人互換時不會又換回來；同一人有多筆時以最後一筆為準。 */
+function 換人(str法師, arr規則) {
+  let bool已換 = false;
+  const str結果 = str法師.split(str分隔).map((str段) => {
+    const obj規則 = arr規則.filter((o) => o.原法師 === str段).pop();
+    if (!obj規則) return str段;
+    bool已換 = true;
+    return obj規則.改由 === '無' ? '' : obj規則.改由;
+  }).join('').replace(/^[\/／、\s]+|[\/／、\s]+$/g, '');
+  return { 法師: str結果 || '無', 已換: bool已換 };
+}
+
+/** v1.0 算出某一天的班：先依期間與星期取班，再判斷隨堂是否有課，最後套用調班。 */
+function 當天班次(str日) {
+  if (!obj班表) return [];
+  const int星期 = 星期幾(str日);
+  const arr當日調班 = obj班表.調班.filter((o) => o.開始 <= str日 && o.結束 >= str日);
+  const arr結果 = [];
+  obj班表.班次.forEach((o) => {
+    if (o.生效 > str日 || o.結束 < str日) return;
+    const str原班 = o.七天[int星期] || o.每天;
+    if (!str原班) return;
+    const arr符合 = str原班.match(/^[日夜]?([初中高研])(?=\s)/);
+    if (o.有課才顯示 && arr符合 && !當天有課(str日, obj班級[arr符合[1]])) return;
+    const obj換後 = 換人(str原班, arr當日調班.filter((x) => !x.班別 || x.班別 === o.簡稱));
+    arr結果.push({ ...o, ...obj換後, 每天相同: !o.七天[int星期] });
+  });
+  return arr結果;
+}
+/** v1.0 判斷指定法師是否在班；「全」代表所有法師一起。 */
+function 是否在班(str法師) {
+  const arr段 = str法師.split(str分隔);
+  return !!(obj班表 && obj班表.顯示法師) && (arr段.includes(obj班表.顯示法師) || arr段.includes('全'));
+}
+/** v1.0 月曆格子用的一行文字。每天都相同的班（例如夜巡）不列入，只在當天清單中顯示。 */
+function 班次摘要(str日) {
+  if (!bool顯示班) return '';
+  return 當天班次(str日).filter((o) => !o.每天相同 && 是否在班(o.法師))
+    .map((o) => o.簡稱 + (o.法師 === '全' ? '（全）' : '') + (o.已換 ? '（調）' : '')).join('・');
+}
+/** v1.0 找出沒有對應到任何班的調班紀錄，通常是日期、班別或法師填錯。 */
+function 檢查調班() {
+  if (!obj班表) return [];
+  return obj班表.調班.filter((o) => {
+    // 逐日比對，最多檢查一年
+    for (let dat = new Date(o.開始 + 'T00:00:00Z'), i = 0; i < 366; i++, dat.setUTCDate(dat.getUTCDate() + 1)) {
+      const str日 = dat.toISOString().slice(0, 10);
+      if (str日 > o.結束) break;
+      if (obj班表.班次.some((x) => x.生效 <= str日 && x.結束 >= str日 && (!o.班別 || x.簡稱 === o.班別)
+        && (x.七天[星期幾(str日)] || x.每天).split(str分隔).includes(o.原法師))) return false;
+    }
+    return true;
+  }).map((o) => o.列標示 + '這段日期的班表中，找不到「' + o.原法師 + '」' + (o.班別 ? '的「' + o.班別 + '」班' : '') + '，沒有套用。');
+}
+function 繪製今日班() {
+  const str今天 = 今天(), str摘要 = 班次摘要(str今天), p = $('p今日班');
+  p.hidden = !str摘要;
+  p.textContent = str摘要 ? '今天 ' + 顯示日期(str今天) + ' ' + obj班表.顯示法師 + '：' + str摘要 : '';
+}
+/** v1.0 當天完整班表，放在當天活動下方。 */
+function 班表區塊(str日) {
+  const arr = 當天班次(str日);
+  if (!arr.length) return [];
+  const table = 建立('table', 'roster');
+  arr.forEach((o) => {
+    const tr = 建立('tr', !o.每天相同 && 是否在班(o.法師) ? 'me' : ''), td = 建立('td', '', o.法師);
+    if (o.已換) td.append(建立('span', 'swap', '調'));
+    if (o.備註) td.append(建立('small', '', o.備註));
+    tr.append(建立('td', '', o.時間), 建立('td', '', o.工作), td);
+    table.append(tr);
+  });
+  const arr結果 = [建立('h3', 'sect', '法師班表'), table];
+  if (arr.some((o) => o.依班表)) arr結果.push(建立('p', 'dayinfo', '隨堂依班表顯示，當天不一定有課。'));
+  return arr結果;
+}
+
 /* ---------- 與試算表溝通 ---------- */
 
 /** v1.0 讀取活動。讀取失敗時保留原本畫面並說明原因。 */
@@ -270,10 +371,11 @@ function 結束讀取() { bool讀取中 = false; $('btn重載').textContent = '�
 function 套用資料(str) {
   const obj = JSON.parse(str);
   arr活動 = obj.活動;
+  obj班表 = obj.班表 || null;
   int上次讀取 = Date.now();
   $('lnk試算表').href = obj.試算表網址;
   $('lnk試算表').hidden = false;
-  顯示提示(obj.問題, false);
+  顯示提示(obj.問題.concat(檢查調班()), false);
   繪製();
 }
 function 顯示提示(arr文字, bool錯誤) {
@@ -311,6 +413,7 @@ function 切換(int新檢視) { int檢視 = int新檢視; 繪製(); }
 function 繪製() {
   繪製月份列();
   繪製篩選();
+  繪製今日班();
   $('main內容').replaceChildren(...(int檢視 ? 繪製單月(int檢視) : [繪製全年()]));
 }
 
@@ -335,7 +438,16 @@ function 繪製篩選() {
       繪製();
     };
     return btn;
-  }), 建立('span', 'key', '點日期可看當天活動，點活動可修改狀態，點類別可隱藏或顯示'));
+  }), ...班表按鈕(), 建立('span', 'key', '點日期可看當天活動與班表，點活動可修改狀態，點類別可隱藏或顯示'));
+}
+
+/** v1.0 顯示或隱藏月曆上的個人班次。 */
+function 班表按鈕() {
+  if (!obj班表 || !obj班表.顯示法師) return [];
+  const btn = 建立('button', 'k5', obj班表.顯示法師 + '的班');
+  btn.setAttribute('aria-pressed', bool顯示班);
+  btn.onclick = () => { bool顯示班 = !bool顯示班; 寫入記憶('顯示班', bool顯示班 ? '是' : '否'); 繪製(); };
+  return [btn];
 }
 
 function 假別樣式(str日) { return { 假: ' hol', 補: ' mk' }[(obj每日[str日] || [])[1]] || ''; }
@@ -387,11 +499,11 @@ function 繪製單月(int月) {
       if (bool接後) el.classList.add('to');
       if (int右 > int左) el.classList.add('wide');
       el.style.gridColumn = (int左 + 1) + ' / ' + (int右 + 2);
-      el.style.gridRow = int層 + 2;
+      el.style.gridRow = int層 + 3; // 第 1 列日期、第 2 列班次
       el.onclick = () => 開啟活動(o.編號);
       return el;
     });
-    week.style.gridTemplateRows = 'auto repeat(' + arr層.length + ', auto) 1fr';
+    week.style.gridTemplateRows = 'auto auto repeat(' + arr層.length + ', auto) 1fr';
     for (let c = 0; c < 7; c++) {
       const int日 = int週首 + c, bool有 = int日 >= 1 && int日 <= int天數;
       const str日 = bool有 ? 日期文字(int月, int日) : '';
@@ -418,6 +530,12 @@ function 繪製單月(int月) {
       點.append(圓點(arr本週.filter((o) => o.開始 <= str日 && o.結束 >= str日)));
       head.append(點);
       week.append(head);
+      const str摘要 = 班次摘要(str日);
+      if (str摘要) {
+        const 班 = 建立('div', 'duty' + (str日 < str今天 ? ' past' : ''), str摘要);
+        班.style.gridArea = '2 / ' + (c + 1);
+        week.append(班);
+      }
     }
     week.append(...arr色塊);
     sec.append(week);
@@ -468,7 +586,7 @@ function 繪製全年() {
   return year;
 }
 
-/** v1.1 列出當天全部活動，包含跨日活動；不受類別篩選影響，避免漏看。 */
+/** v1.2 列出當天全部活動與法師班表；不受篩選影響，避免漏看。 */
 function 開啟當天(str日) {
   str目前活動 = '';
   const box = $('div活動內容');
@@ -490,6 +608,7 @@ function 開啟當天(str日) {
     btn.onclick = () => 開啟活動(o.編號, str日);
     box.append(btn);
   });
+  box.append(...班表區塊(str日));
   const foot = 建立('div', 'foot'), 關 = 建立('button', '', '關閉');
   關.onclick = () => $('dlg活動').close();
   foot.append(建立('span', 'msg', arr.length ? '點活動可修改狀態' : ''), 關);
