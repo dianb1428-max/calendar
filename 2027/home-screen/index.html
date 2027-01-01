@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="apple-mobile-web-app-title" content="2027 行事曆">
+<title>2027 行事曆</title>
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="apple-touch-icon.png">
+<!--
+  行事曆主畫面入口 v1.0（2027-01-01）
+  用途：Apps Script 網頁無法指定 iPhone 主畫面圖示，由本頁提供圖示，再轉到行事曆。
+  部署代碼放在網址的 # 之後，不寫在程式裡，也不會傳到伺服器。
+  第一次開啟（#代碼）：顯示加入主畫面的步驟，並把網址改為 #代碼/open。
+  從主畫面開啟（#代碼/open）：直接轉到行事曆。
+-->
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#f6f4f0;color:#1a1a1a;font:17px/1.7 "PingFang TC","Microsoft JhengHei",sans-serif}
+main{max-width:380px;padding:28px 24px}
+img{display:block;width:112px;height:112px;border-radius:26px;box-shadow:0 0 0 1px #d9d4cc;margin:0 auto}
+h1{font-size:24px;text-align:center;margin:14px 0 18px}
+ol{padding-left:1.5em;margin:0 0 24px}
+li{margin:6px 0}
+a{display:block;text-align:center;background:#d0101c;color:#fff;text-decoration:none;border-radius:10px;padding:13px}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<main>
+  <img src="apple-touch-icon.png" alt="">
+  <h1>2027 行事曆</h1>
+  <div id="div步驟" hidden>
+    <ol>
+      <li>用 Safari 開啟本頁，按「分享」。</li>
+      <li>選「加入主畫面」。</li>
+      <li>關閉「以網頁 App 開啟」，再按「加入」。</li>
+    </ol>
+    <a id="lnk行事曆">開啟行事曆</a>
+  </div>
+  <p id="p錯誤" hidden>這個網址不完整，請使用原本收到的完整連結。</p>
+</main>
+<script>
+/** v1.0 讀取網址的部署代碼，決定顯示步驟或直接轉到行事曆。 */
+(function () {
+  const arr符合 = location.hash.match(/^#(AKfycb[\w-]{40,120})(\/open)?$/);
+  if (!arr符合) { document.getElementById('p錯誤').hidden = false; return; }
+  const str行事曆網址 = 'https://script.google.com/macros/s/' + arr符合[1] + '/exec';
+  // 已從主畫面開啟，或網址帶有 /open：不停留，直接進入行事曆
+  if (arr符合[2] || navigator.standalone === true) { location.replace(str行事曆網址); return; }
+  // 先改好網址，加入主畫面時儲存的就是會直接進入行事曆的版本
+  history.replaceState(null, '', '#' + arr符合[1] + '/open');
+  document.getElementById('lnk行事曆').href = str行事曆網址;
+  document.getElementById('div步驟').hidden = false;
+})();
+</script>
+</body>
+</html>
