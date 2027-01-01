@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <base target="_top">
-<!-- 普泉精舍 2027 線上行事曆：網頁 v1.3（2027-01-01：加入法師班表與調班）。配色、農曆、節氣、國定假日與人物圖案沿用 2027 年曆 v9。 -->
+<!-- 普泉精舍 2027 線上行事曆：網頁 v1.3.1（2027-01-01：加入法師班表與調班）。配色、農曆、節氣、國定假日與人物圖案沿用 2027 年曆 v9。 -->
 <style>
 :root{--ink:#1a1a1a;--mute:#6d6a66;--line:#d9d4cc;--paper:#fff;--bg:#f6f4f0;--red:#d0101c;--sun:#fdeef1;--sat:#ebf4fb;--blue:#1f3fa8;--gold:#ffd54a}
 *{box-sizing:border-box}
@@ -67,7 +67,7 @@ h1 b{color:var(--red);font:800 36px/1 Arial,sans-serif}
 .tag{display:inline-block;background:#d0101c;color:#fff;border-radius:3px;font-size:11px;font-weight:700;padding:0 5px;margin-right:5px}
 .dots{display:none}
 /* 法師班表 */
-.duty{pointer-events:none;margin:0 8px;font-size:12px;line-height:1.35;color:#7a3b00;min-width:0;overflow-wrap:anywhere;z-index:1}
+.duty{pointer-events:none;margin:0 8px;font-size:12px;line-height:1.35;color:#7a3b00;min-width:0;word-break:keep-all;overflow-wrap:anywhere;z-index:1}
 .duty.past{color:var(--mute)}
 .filters .k5{background:#ffe8cc;color:#7a3b00}
 .today-duty{display:none;background:#ffe8cc;color:#7a3b00;border-radius:8px;padding:9px 12px;margin:0 0 12px}
@@ -143,7 +143,7 @@ dialog::backdrop{background:#0007}
  .head{flex-direction:column;gap:0;padding:3px 1px;min-height:58px;text-align:center}
  .num{font-size:18px}.sub{font-size:11px}.fest{font-size:10px;letter-spacing:-.4px}.head img{display:none}
  .dots{display:flex}.dots .pts{margin:2px}
- .list,.today-duty{display:block}.week>.duty{display:none}
+ .list,.today-duty{display:block}.week>.duty,.today-duty[hidden]{display:none}
 }
 @media(max-width:480px){.year{grid-template-columns:1fr}}
 @media print{.tools,.months,.filters,.mtitle button{display:none}body{background:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
@@ -532,7 +532,7 @@ function 繪製單月(int月) {
       week.append(head);
       const str摘要 = 班次摘要(str日);
       if (str摘要) {
-        const 班 = 建立('div', 'duty' + (str日 < str今天 ? ' past' : ''), str摘要);
+        const 班 = 建立('div', 'duty' + (str日 < str今天 ? ' past' : ''), str摘要.replaceAll('・', '・\u200b')); // 只在「・」之後換行
         班.style.gridArea = '2 / ' + (c + 1);
         week.append(班);
       }
