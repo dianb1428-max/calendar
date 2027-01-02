@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <base target="_top">
-<!-- 普泉精舍 2027 線上行事曆：網頁 v1.4（2027-01-02：加入待辦事項與私人行程）。配色、農曆、節氣、國定假日與人物圖案沿用 2027 年曆 v9。 -->
+<!-- 普泉精舍 2027 線上行事曆：網頁 v1.5（2027-01-02：加入待辦事項與私人行程，手機版月曆移到最上方）。配色、農曆、節氣、國定假日與人物圖案沿用 2027 年曆 v9。 -->
 <style>
 :root{--ink:#1a1a1a;--mute:#6d6a66;--line:#d9d4cc;--paper:#fff;--bg:#f6f4f0;--red:#d0101c;--sun:#fdeef1;--sat:#ebf4fb;--blue:#1f3fa8;--gold:#ffd54a}
 *{box-sizing:border-box}
@@ -65,12 +65,12 @@ h1 b{color:var(--red);font:800 36px/1 Arial,sans-serif}
 .done{background:#efedea!important;color:#726e69!important;text-decoration:line-through}
 .cancel{background:#fff!important;color:#a30d17!important;box-shadow:inset 0 0 0 1px #d0101c}
 .tag{display:inline-block;background:#d0101c;color:#fff;border-radius:3px;font-size:11px;font-weight:700;padding:0 5px;margin-right:5px}
-.dots{display:none}
+.dots,.yr{display:none}
 /* 法師班表 */
 .duty{pointer-events:none;margin:0 8px;font-size:12px;line-height:1.35;color:#7a3b00;min-width:0;word-break:keep-all;overflow-wrap:anywhere;z-index:1}
 .duty.past{color:var(--mute)}
 .filters .k5{background:#ffe8cc;color:#7a3b00}
-.today-duty{display:none;background:#ffe8cc;color:#7a3b00;border-radius:8px;padding:9px 12px;margin:0 0 12px}
+.today-duty{display:none;word-break:keep-all;overflow-wrap:anywhere;background:#ffe8cc;color:#7a3b00;border-radius:8px;padding:9px 12px;margin:0 0 12px}
 .roster{width:100%;border-collapse:collapse;margin-top:6px;font-size:14px}
 .roster td{border-top:1px solid var(--line);padding:6px 8px;vertical-align:top}
 .roster td:first-child{color:var(--mute);white-space:nowrap;font-size:13px;padding-top:7px}
@@ -165,7 +165,11 @@ dialog::backdrop{background:#0007}
  .head{flex-direction:column;gap:0;padding:3px 1px;min-height:58px;text-align:center}
  .num{font-size:18px}.sub{font-size:11px}.fest{font-size:10px;letter-spacing:-.4px}.head img{display:none}
  .dots{display:flex}.dots .pts{margin:2px}
- .list,.today-duty{display:block}.week>.duty,.today-duty[hidden]{display:none}.head .count{display:block;font-size:10px;padding:0 3px;margin:0 auto 2px}
+ .list,.today-duty{display:block}.yr{display:inline}
+ /* 手機版順序：月曆、今天的班、未完成待辦、提示、月份、類別、按鈕、當月清單、標題 */
+ .app{display:flex;flex-direction:column;padding-top:8px}.app main,.app header{display:contents}
+ .app main>*{order:1}.app .today-duty{order:2;margin:12px 0 0}.app #div未完成{order:3}.app #div提示{order:4}.app #div未完成>:first-child,.app #div提示>:first-child{margin-top:12px;margin-bottom:0}
+ .app .months{order:5;margin:12px 0}.app .filters{order:6}.app .tools{order:7}.app .list{order:8;margin-top:18px}.app h1{order:9;margin-top:26px}.app .era{order:10;margin-top:6px}.week>.duty,.today-duty[hidden]{display:none}.head .count{display:block;font-size:10px;padding:0 3px;margin:0 auto 2px}
 }
 @media(max-width:480px){.year{grid-template-columns:1fr}}
 @media print{.tools,.months,.filters,.mtitle button{display:none}body{background:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
@@ -356,7 +360,7 @@ function 檢查調班() {
 function 繪製今日班() {
   const str今天 = 今天(), str摘要 = 班次摘要(str今天), p = $('p今日班');
   p.hidden = !str摘要;
-  p.textContent = str摘要 ? '今天 ' + 顯示日期(str今天) + ' ' + obj班表.顯示法師 + '：' + str摘要 : '';
+  p.textContent = str摘要 ? '今天 ' + 顯示日期(str今天) + ' ' + obj班表.顯示法師 + '：' + str摘要.replaceAll('・', '・\u200b') : '';
 }
 /** v1.0 當天完整班表，放在當天活動下方。 */
 function 班表區塊(str日) {
@@ -686,10 +690,12 @@ function 繪製單月(int月) {
   const sec = 建立('section', 'month');
   const 標題 = 建立('div', 'mtitle');
   標題.style.background = arr月份色[int月 - 1];
+  const 月名 = 建立('h2');
+  月名.append(建立('span', 'yr', int年 + ' 年 '), int月 + ' 月'); // 手機版標題在下方，月份旁補上年份
   const 上 = 建立('button', '', '‹ 上個月'), 下 = 建立('button', '', '下個月 ›');
   上.disabled = int月 === 1; 下.disabled = int月 === 12;
   上.onclick = () => 切換(int月 - 1); 下.onclick = () => 切換(int月 + 1);
-  標題.append(上, 建立('h2', '', int月 + ' 月'), 下);
+  標題.append(上, 月名, 下);
   const wd = 建立('div', 'wd');
   arr星期.forEach((s) => wd.append(建立('div', '', s)));
   sec.append(標題, wd);
@@ -874,6 +880,7 @@ function 開啟活動(str編號, str來源日) {
 }
 
 /* ---------- 啟動 ---------- */
+document.querySelector('.page').classList.add('app');
 function 本月檢視() { return 今天().startsWith(int年 + '-') ? Number(今天().slice(5, 7)) : 0; }
 $('dlg活動').addEventListener('click', (e) => { if (e.target === $('dlg活動')) $('dlg活動').close(); });
 $('dlg活動').addEventListener('close', () => { str目前活動 = ''; 收尾待辦(); $('div活動內容').replaceChildren(); 繪製(); });
