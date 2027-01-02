@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <base target="_top">
-<!-- 普泉精舍 2027 線上行事曆：網頁 v1.3.1（2027-01-01：加入法師班表與調班）。配色、農曆、節氣、國定假日與人物圖案沿用 2027 年曆 v9。 -->
+<!-- 普泉精舍 2027 線上行事曆：網頁 v1.4（2027-01-02：加入待辦事項與私人行程）。配色、農曆、節氣、國定假日與人物圖案沿用 2027 年曆 v9。 -->
 <style>
 :root{--ink:#1a1a1a;--mute:#6d6a66;--line:#d9d4cc;--paper:#fff;--bg:#f6f4f0;--red:#d0101c;--sun:#fdeef1;--sat:#ebf4fb;--blue:#1f3fa8;--gold:#ffd54a}
 *{box-sizing:border-box}
@@ -30,7 +30,7 @@ h1 b{color:var(--red);font:800 36px/1 Arial,sans-serif}
 .filters button[aria-pressed=false]{background:transparent!important;color:var(--mute)!important;border-color:var(--line)}
 .filters button[aria-pressed=false]::before{content:"＋ "}
 .key{color:var(--mute);font-size:13px;margin-left:6px}
-.k1{background:#6b3fa0;color:#fff}.k2{background:#dccbf2;color:#4a2580}.k3{background:#1e8449;color:#fff}.k4{background:#cdebe3;color:#0b5345}
+.k1{background:#6b3fa0;color:#fff}.k2{background:#dccbf2;color:#4a2580}.k3{background:#1e8449;color:#fff}.k4{background:#cdebe3;color:#0b5345}.k6{background:#1f4e8c;color:#fff}
 .notice{background:#fff6d6;border:1px solid #e6c65a;border-radius:8px;padding:10px 14px;margin:0 0 14px}
 .notice ul{margin:4px 0 0;padding-left:20px}
 .notice.bad{background:#fdecec;border-color:#e29a9a}
@@ -79,6 +79,28 @@ h1 b{color:var(--red);font:800 36px/1 Arial,sans-serif}
 .roster small{display:block;color:var(--mute);font-size:12px;font-weight:400}
 .swap{display:inline-block;background:#7a3b00;color:#fff;border-radius:3px;font-size:11px;font-weight:700;padding:0 5px;margin-left:6px}
 .sect{font-size:15px;margin:18px 0 0}
+/* 待辦事項 */
+.filters .k7{background:#fff;color:var(--ink);border-color:#1a1a1a}
+.count{display:block;width:max-content;border:1px solid #1a1a1a;border-radius:4px;background:#fff;color:var(--ink);font-size:11px;font-weight:700;line-height:1.4;padding:0 5px;margin-top:3px}
+.count.late{border-color:var(--red);color:var(--red)}
+.head .count{display:none}
+.pending{background:var(--paper);border:1px solid #1a1a1a;border-radius:8px;margin:0 0 14px;padding:0 14px}
+.pending summary{cursor:pointer;padding:10px 0;font-weight:700}
+.pending summary em{font-style:normal;color:var(--red);margin-left:8px}
+.pending div{max-height:190px;overflow:auto;margin-bottom:8px}
+.pending button{display:grid;grid-template-columns:96px 1fr;gap:8px;width:100%;border:0;border-top:1px solid var(--line);background:none;text-align:left;padding:9px 0;font-size:14px;overflow-wrap:anywhere}
+.pending button:hover{text-decoration:underline}
+.pending .late span:first-child{color:var(--red);font-weight:700}
+.todo{display:grid;grid-template-columns:32px 1fr 40px;align-items:start;border-top:1px solid var(--line);padding:5px 0}
+.todo:first-child{border-top:0}
+.todo input{width:22px;height:22px;margin:9px 0 0 2px;accent-color:#1a1a1a}
+.todo textarea{font:inherit;font-size:16px;line-height:1.5;color:inherit;border:1px solid transparent;border-radius:6px;background:#f6f4f0;padding:7px 9px;width:100%;min-height:40px;resize:none;overflow:hidden;display:block}
+.todo textarea:focus{background:#fff;border-color:#1a1a1a;outline:0}
+.todo.ok textarea{text-decoration:line-through;color:var(--mute)}
+.todo button{border:0;background:none;font-size:22px;line-height:1;height:40px;color:var(--mute)}
+.todo button:hover{color:var(--red)}
+.todobar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.todobar button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:7px 14px;font-size:14px}
 /* 手機用的活動清單 */
 .list{display:none;margin-top:14px}
 .list h3{font-size:16px;margin:0 0 8px}
@@ -143,7 +165,7 @@ dialog::backdrop{background:#0007}
  .head{flex-direction:column;gap:0;padding:3px 1px;min-height:58px;text-align:center}
  .num{font-size:18px}.sub{font-size:11px}.fest{font-size:10px;letter-spacing:-.4px}.head img{display:none}
  .dots{display:flex}.dots .pts{margin:2px}
- .list,.today-duty{display:block}.week>.duty,.today-duty[hidden]{display:none}
+ .list,.today-duty{display:block}.week>.duty,.today-duty[hidden]{display:none}.head .count{display:block;font-size:10px;padding:0 3px;margin:0 auto 2px}
 }
 @media(max-width:480px){.year{grid-template-columns:1fr}}
 @media print{.tools,.months,.filters,.mtitle button{display:none}body{background:#fff}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
@@ -164,6 +186,7 @@ dialog::backdrop{background:#0007}
   <div class="filters" id="div篩選" role="group" aria-label="依類別篩選"></div>
   <div id="div提示" aria-live="polite"></div>
   <p class="today-duty" id="p今日班" hidden></p>
+  <div id="div未完成"></div>
   <main id="main內容"><p class="none">正在讀取活動…</p></main>
 </div>
 <dialog id="dlg活動" aria-labelledby="h活動名稱"><div class="box" id="div活動內容"></div></dialog>
@@ -212,7 +235,7 @@ const obj圖案位置 = {"2027-01-01":0,"2027-02-04":1,"2027-02-05":2,"2027-02-0
 /* ---------- 設定與狀態 ---------- */
 const int年 = 2027;
 const arr星期 = ['日', '一', '二', '三', '四', '五', '六'];
-const arr類別 = [['中台活動', 'k1'], ['中台培訓', 'k2'], ['精舍活動', 'k3'], ['精舍課程', 'k4']];
+const arr類別 = [['中台活動', 'k1'], ['中台培訓', 'k2'], ['精舍活動', 'k3'], ['精舍課程', 'k4'], ['私人行程', 'k6']];
 const obj類別樣式 = Object.fromEntries(arr類別);
 const arr月份色 = ['#c2186b', '#c2186b', '#2e7d5b', '#2e7d5b', '#2e7d5b', '#b65a10', '#b65a10', '#b65a10', '#3c7a30', '#3c7a30', '#3c7a30', '#c2186b'];
 const arr狀態選項 = [
@@ -223,6 +246,8 @@ const arr狀態選項 = [
 ];
 let arr活動 = [];
 let obj班表 = null;        // 沒有班表工作表，或後端仍是舊版時為 null
+let arr待辦 = null;        // 沒有「待辦」工作表，或後端仍是舊版時為 null，不顯示待辦功能
+let bool顯示待辦 = 讀取記憶('顯示待辦', '是') === '是';
 let bool顯示班 = 讀取記憶('顯示班', '是') === '是';
 let set隱藏 = new Set(讀取記憶('隱藏類別', []));
 let int檢視 = 0;          // 0 為全年，1–12 為月份
@@ -350,6 +375,173 @@ function 班表區塊(str日) {
   return arr結果;
 }
 
+/* ---------- 待辦事項 ---------- */
+/* 畫面先更新，再依序寫入試算表。待存清單記錄尚未寫入的編號，成功後才移除，失敗時保留內容供重試。 */
+const map待存 = new Map();   // 編號 → 修改次數，用來判斷寫入期間是否又有新的修改
+let bool寫入中 = false;
+let int待辦變動 = 0;          // 每次修改加一，避免較早送出的讀取結果蓋掉剛輸入的內容
+let str待辦錯誤 = '';
+let arr編輯列 = [];           // 視窗中的待辦列
+let obj剛刪除 = null;
+
+function 新編號() {
+  const arr = crypto.getRandomValues(new Uint32Array(3));
+  return 'T' + [...arr].map((n) => n.toString(36)).join('').padEnd(6, '0');
+}
+function 未完成待辦(str日) { return bool顯示待辦 && arr待辦 ? arr待辦.filter((o) => !o.完成 && (!str日 || o.日期 === str日)) : []; }
+function 筆數標籤(str日) {
+  const int數 = 未完成待辦(str日).length;
+  return int數 ? 建立('span', 'count' + (str日 < 今天() ? ' late' : ''), '待辦 ' + int數) : '';
+}
+
+/** v1.0 排入寫入。清單中找不到這個編號，代表要從試算表刪除。 */
+function 排入寫入(str編號) {
+  map待存.set(str編號, (map待存.get(str編號) || 0) + 1);
+  int待辦變動++;
+  str待辦錯誤 = '';
+  寫入下一筆();
+}
+function 寫入下一筆() {
+  更新待辦訊息();
+  if (bool寫入中 || !map待存.size || str待辦錯誤) return;
+  const [str編號, int次數] = map待存.entries().next().value;
+  const obj = arr待辦.find((o) => o.編號 === str編號);
+  bool寫入中 = true;
+  const 服務 = google.script.run
+    .withSuccessHandler(() => {
+      bool寫入中 = false;
+      int待辦變動++;
+      if (map待存.get(str編號) === int次數) map待存.delete(str編號);
+      寫入下一筆();
+    })
+    .withFailureHandler((err) => { bool寫入中 = false; str待辦錯誤 = err.message; 更新待辦訊息(); });
+  if (obj) 服務.apiSaveTodo(obj.編號, obj.日期, obj.內容, obj.完成);
+  else 服務.apiDeleteTodo(str編號);
+}
+function 重試寫入() { str待辦錯誤 = ''; 寫入下一筆(); }
+
+/** v1.0 顯示儲存情形。視窗關閉後若仍有失敗的項目，改在月曆上方提示。 */
+function 更新待辦訊息() {
+  const el = $('p待辦訊息');
+  const 重試 = () => { const btn = 建立('button', '', '重試'); btn.onclick = 重試寫入; return btn; };
+  if (el) {
+    el.className = 'msg' + (str待辦錯誤 ? ' bad' : '');
+    el.textContent = str待辦錯誤 ? '沒有存成功：' + str待辦錯誤 : map待存.size ? '儲存中…' : int待辦變動 ? '已儲存' : '';
+    $('span待辦重試').replaceChildren(...(str待辦錯誤 ? [重試()] : []));
+  }
+  繪製未完成(重試);
+}
+
+/** v1.0 月曆上方的未完成清單，依日期排列，過期的以紅字標示。 */
+function 繪製未完成(重試) {
+  const div = $('div未完成');
+  const bool捲動 = div.querySelector('.pending div');
+  const int捲動 = bool捲動 ? bool捲動.scrollTop : 0;
+  div.replaceChildren();
+  if (str待辦錯誤 && 重試) {
+    const box = 建立('div', 'notice bad', '有 ' + map待存.size + ' 筆待辦還沒存到試算表：' + str待辦錯誤 + ' ');
+    box.append(重試()); div.append(box);
+  }
+  const arr = 未完成待辦().sort((a, b) => a.日期.localeCompare(b.日期));
+  if (!arr.length) return;
+  const str今天 = 今天(), int過期 = arr.filter((o) => o.日期 < str今天).length;
+  const det = 建立('details', 'pending'), sum = 建立('summary', '', '未完成待辦 ' + arr.length + ' 筆'), list = 建立('div');
+  if (int過期) sum.append(建立('em', '', '過期 ' + int過期 + ' 筆'));
+  det.open = 讀取記憶('待辦展開', '是') === '是';
+  sum.onclick = () => 寫入記憶('待辦展開', det.open ? '否' : '是');
+  arr.forEach((o) => {
+    const btn = 建立('button', o.日期 < str今天 ? 'late' : '');
+    btn.append(建立('span', '', o.日期 === str今天 ? '今天' : 顯示日期(o.日期)), 建立('span', '', o.內容));
+    btn.onclick = () => { 切換(Number(o.日期.slice(5, 7))); 開啟當天(o.日期); $('h待辦').scrollIntoView({ block: 'start' }); };
+    list.append(btn);
+  });
+  det.append(sum, list);
+  div.append(det);
+  list.scrollTop = int捲動;
+}
+
+/** v1.0 把一列的內容存入清單。空白列不儲存；原有內容被清空時，離開該列才刪除。 */
+function 同步一列(obj列, bool離開) {
+  const str內容 = obj列.輸入.value.replace(/\s+/g, ' ').trim();
+  const obj現有 = arr待辦.find((o) => o.編號 === obj列.編號);
+  if (!str內容) {
+    if (!obj現有 || !bool離開) return;
+    arr待辦 = arr待辦.filter((o) => o !== obj現有);
+  } else if (!obj現有) {
+    arr待辦.push({ 編號: obj列.編號, 日期: obj列.日期, 內容: str內容, 完成: obj列.勾選.checked });
+  } else if (obj現有.內容 !== str內容 || obj現有.完成 !== obj列.勾選.checked) {
+    obj現有.內容 = str內容; obj現有.完成 = obj列.勾選.checked;
+  } else return;
+  排入寫入(obj列.編號);
+}
+/** v1.0 離開當天畫面前，把還沒存的輸入內容全部存入。 */
+function 收尾待辦() {
+  const arr = arr編輯列;
+  arr編輯列 = [];
+  arr.forEach((o) => { clearTimeout(o.計時); 同步一列(o, true); });
+  obj剛刪除 = null;
+}
+
+/** v1.0 當天的待辦區塊。沒有待辦時預設一筆空白，可用「＋」增加、「－」刪除。 */
+function 待辦區塊(str日) {
+  if (!arr待辦) return [];
+  const h = 建立('h3', 'sect', '待辦事項'); h.id = 'h待辦';
+  const list = 建立('div'), bar = 建立('div', 'todobar'), 增 = 建立('button', '', '＋ 新增一筆');
+  const msg = 建立('span', 'msg'), 復 = 建立('span'), 重 = 建立('span');
+  msg.id = 'p待辦訊息'; msg.setAttribute('role', 'status'); 重.id = 'span待辦重試';
+
+  const 調整高度 = (el) => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; };
+  const 加入一列 = (obj, int位置) => {
+    const row = 建立('div', 'todo' + (obj.完成 ? ' ok' : '')), chk = 建立('input'), txt = 建立('textarea'), 減 = 建立('button', '', '－');
+    const obj列 = { 編號: obj.編號, 日期: str日, 輸入: txt, 勾選: chk, 計時: 0 };
+    chk.type = 'checkbox'; chk.checked = obj.完成; chk.setAttribute('aria-label', '完成');
+    txt.rows = 1; txt.value = obj.內容; txt.maxLength = 500; txt.placeholder = '輸入待辦事項'; txt.setAttribute('aria-label', '待辦內容');
+    減.setAttribute('aria-label', '刪除這筆待辦'); 減.title = '刪除';
+    chk.onchange = () => { row.classList.toggle('ok', chk.checked); 同步一列(obj列, false); };
+    txt.oninput = () => { 調整高度(txt); clearTimeout(obj列.計時); obj列.計時 = setTimeout(() => 同步一列(obj列, false), 1000); };
+    txt.onchange = () => { clearTimeout(obj列.計時); if (arr編輯列.includes(obj列)) 同步一列(obj列, true); };
+    txt.onkeydown = (e) => {
+      // 注音、拼音選字時的 Enter 不處理
+      if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+      e.preventDefault();
+      if (txt.value.trim()) 加入一列({ 編號: 新編號(), 內容: '', 完成: false }, arr編輯列.indexOf(obj列) + 1).輸入.focus();
+    };
+    減.onclick = () => {
+      clearTimeout(obj列.計時);
+      const int原位 = arr編輯列.indexOf(obj列), str內容 = txt.value.trim();
+      arr編輯列.splice(int原位, 1); row.remove();
+      if (arr待辦.some((o) => o.編號 === obj列.編號)) { arr待辦 = arr待辦.filter((o) => o.編號 !== obj列.編號); 排入寫入(obj列.編號); }
+      if (!arr編輯列.length) 加入一列({ 編號: 新編號(), 內容: '', 完成: false });
+      if (str內容) { obj剛刪除 = { 編號: obj列.編號, 內容: str內容, 完成: chk.checked, 位置: int原位 }; 顯示復原(); }
+      增.focus();
+    };
+    row.append(chk, txt, 減);
+    const int插入 = int位置 === undefined ? arr編輯列.length : int位置;
+    list.insertBefore(row, list.children[int插入] || null);
+    arr編輯列.splice(int插入, 0, obj列);
+    requestAnimationFrame(() => 調整高度(txt));
+    return obj列;
+  };
+  const 顯示復原 = () => {
+    復.replaceChildren();
+    if (!obj剛刪除) return;
+    const btn = 建立('button', '', '復原剛刪除的待辦');
+    btn.onclick = () => {
+      const o = obj剛刪除; obj剛刪除 = null;
+      // 畫面上若只剩預設的空白列，先移除再放回
+      if (arr編輯列.length === 1 && !arr編輯列[0].輸入.value.trim()) { arr編輯列 = []; list.replaceChildren(); }
+      同步一列(加入一列(o, Math.min(o.位置, arr編輯列.length)), false);
+      顯示復原();
+    };
+    復.append(btn);
+  };
+  const arr當日 = arr待辦.filter((o) => o.日期 === str日);
+  (arr當日.length ? arr當日 : [{ 編號: 新編號(), 內容: '', 完成: false }]).forEach((o) => 加入一列(o));
+  增.onclick = () => 加入一列({ 編號: 新編號(), 內容: '', 完成: false }).輸入.focus();
+  bar.append(增, 復, 重, msg);
+  return [h, list, bar];
+}
+
 /* ---------- 與試算表溝通 ---------- */
 
 /** v1.0 讀取活動。讀取失敗時保留原本畫面並說明原因。 */
@@ -357,8 +549,9 @@ function 載入() {
   if (bool讀取中) return;
   bool讀取中 = true;
   $('btn重載').textContent = '讀取中…';
+  const int起始 = int待辦變動;
   google.script.run
-    .withSuccessHandler((str) => { 結束讀取(); 套用資料(str); })
+    .withSuccessHandler((str) => { 結束讀取(); 套用資料(str, int起始); })
     .withFailureHandler((err) => {
       結束讀取();
       顯示提示(['無法讀取試算表：' + err.message + ' 請按「重新載入」再試一次。'], true);
@@ -368,10 +561,19 @@ function 載入() {
 }
 function 結束讀取() { bool讀取中 = false; $('btn重載').textContent = '重新載入'; }
 
-function 套用資料(str) {
+function 套用資料(str, int起始變動) {
   const obj = JSON.parse(str);
   arr活動 = obj.活動;
   obj班表 = obj.班表 || null;
+  // 讀取期間有修改過待辦，或還有沒存完的，就保留畫面上的內容，等下次讀取再更新
+  if (int起始變動 === int待辦變動 && !map待存.size) {
+    arr待辦 = obj.待辦 || null;
+    const arr年外 = (arr待辦 || []).filter((o) => !obj每日[o.日期]);
+    if (arr年外.length) {
+      arr待辦 = arr待辦.filter((o) => obj每日[o.日期]);
+      obj.問題.push('「待辦」有 ' + arr年外.length + ' 筆不是 ' + int年 + ' 年的日期，未顯示。');
+    }
+  }
   int上次讀取 = Date.now();
   $('lnk試算表').href = obj.試算表網址;
   $('lnk試算表').hidden = false;
@@ -396,8 +598,9 @@ function 儲存狀態(str編號, str新狀態) {
   const 鎖定 = (b) => { if (str目前活動 === str編號) document.querySelectorAll('.opt input').forEach((el) => { el.disabled = b; }); };
   鎖定(true);
   訊息('儲存中…');
+  const int起始 = int待辦變動;
   google.script.run
-    .withSuccessHandler((str) => { 套用資料(str); 鎖定(false); 訊息('已存到試算表'); })
+    .withSuccessHandler((str) => { 套用資料(str, int起始); 鎖定(false); 訊息('已存到試算表'); })
     .withFailureHandler((err) => {
       鎖定(false);
       const obj = arr活動.find((o) => o.編號 === str編號);
@@ -414,6 +617,7 @@ function 繪製() {
   繪製月份列();
   繪製篩選();
   繪製今日班();
+  更新待辦訊息();
   $('main內容').replaceChildren(...(int檢視 ? 繪製單月(int檢視) : [繪製全年()]));
 }
 
@@ -438,7 +642,7 @@ function 繪製篩選() {
       繪製();
     };
     return btn;
-  }), ...班表按鈕(), 建立('span', 'key', '點日期可看當天活動與班表，點活動可修改狀態，點類別可隱藏或顯示'));
+  }), ...班表按鈕(), ...待辦按鈕(), 建立('span', 'key', '點日期可看當天活動、班表與待辦，點活動可修改狀態，點類別可隱藏或顯示'));
 }
 
 /** v1.0 顯示或隱藏月曆上的個人班次。 */
@@ -447,6 +651,15 @@ function 班表按鈕() {
   const btn = 建立('button', 'k5', obj班表.顯示法師 + '的班');
   btn.setAttribute('aria-pressed', bool顯示班);
   btn.onclick = () => { bool顯示班 = !bool顯示班; 寫入記憶('顯示班', bool顯示班 ? '是' : '否'); 繪製(); };
+  return [btn];
+}
+
+/** v1.0 顯示或隱藏月曆上的待辦筆數與未完成清單。 */
+function 待辦按鈕() {
+  if (!arr待辦) return [];
+  const btn = 建立('button', 'k7', '待辦');
+  btn.setAttribute('aria-pressed', bool顯示待辦);
+  btn.onclick = () => { bool顯示待辦 = !bool顯示待辦; 寫入記憶('顯示待辦', bool顯示待辦 ? '是' : '否'); 繪製(); };
   return [btn];
 }
 
@@ -528,11 +741,13 @@ function 繪製單月(int月) {
       }
       const 點 = 建立('div', 'dots');
       點.append(圓點(arr本週.filter((o) => o.開始 <= str日 && o.結束 >= str日)));
-      head.append(點);
+      head.append(點, 筆數標籤(str日));
       week.append(head);
       const str摘要 = 班次摘要(str日);
-      if (str摘要) {
+      const 標籤 = 筆數標籤(str日);
+      if (str摘要 || 標籤) {
         const 班 = 建立('div', 'duty' + (str日 < str今天 ? ' past' : ''), str摘要.replaceAll('・', '・\u200b')); // 只在「・」之後換行
+        班.append(標籤);
         班.style.gridArea = '2 / ' + (c + 1);
         week.append(班);
       }
@@ -586,8 +801,9 @@ function 繪製全年() {
   return year;
 }
 
-/** v1.2 列出當天全部活動與法師班表；不受篩選影響，避免漏看。 */
+/** v1.3 列出當天全部活動、法師班表與待辦；不受篩選影響，避免漏看。 */
 function 開啟當天(str日) {
+  收尾待辦();
   str目前活動 = '';
   const box = $('div活動內容');
   const [str農曆, , str節日] = obj每日[str日];
@@ -608,12 +824,13 @@ function 開啟當天(str日) {
     btn.onclick = () => 開啟活動(o.編號, str日);
     box.append(btn);
   });
-  box.append(...班表區塊(str日));
+  box.append(...班表區塊(str日), ...待辦區塊(str日));
   const foot = 建立('div', 'foot'), 關 = 建立('button', '', '關閉');
   關.onclick = () => $('dlg活動').close();
   foot.append(建立('span', 'msg', arr.length ? '點活動可修改狀態' : ''), 關);
   box.append(foot);
   顯示視窗();
+  更新待辦訊息();
 }
 function 當天活動(str日) {
   return arr活動.filter((o) => o.開始 <= str日 && o.結束 >= str日)
@@ -625,6 +842,7 @@ function 顯示視窗() { if (!$('dlg活動').open) $('dlg活動').showModal(); 
 function 開啟活動(str編號, str來源日) {
   const o = arr活動.find((x) => x.編號 === str編號);
   if (!o) return;
+  收尾待辦();
   str目前活動 = str編號;
   const box = $('div活動內容');
   const h = 建立('h2', '', o.名稱); h.id = 'h活動名稱';
@@ -658,12 +876,12 @@ function 開啟活動(str編號, str來源日) {
 /* ---------- 啟動 ---------- */
 function 本月檢視() { return 今天().startsWith(int年 + '-') ? Number(今天().slice(5, 7)) : 0; }
 $('dlg活動').addEventListener('click', (e) => { if (e.target === $('dlg活動')) $('dlg活動').close(); });
-$('dlg活動').addEventListener('close', () => { str目前活動 = ''; });
+$('dlg活動').addEventListener('close', () => { str目前活動 = ''; 收尾待辦(); $('div活動內容').replaceChildren(); 繪製(); });
 $('btn今天').onclick = () => 切換(本月檢視());
 $('btn重載').onclick = 載入;
 // 分頁放著隔天再看，或離開超過 5 分鐘回來時，自動更新內容與劃掉狀態
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && int上次讀取 && !$('dlg活動').open && Date.now() - int上次讀取 > 300000) 載入();
+  if (!document.hidden && int上次讀取 && !$('dlg活動').open && !map待存.size && Date.now() - int上次讀取 > 300000) 載入();
 });
 int檢視 = 本月檢視();
 繪製月份列();

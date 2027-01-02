@@ -2,9 +2,9 @@
  * @OnlyCurrentDoc
  *
  * 普泉精舍 2027 線上行事曆：後端程式
- * 版本：v1.1（2027-01-01：加入法師班表與調班）
+ * 版本：v1.2（2027-01-02：加入待辦事項與「私人行程」類別）
  *
- * 用途：讀取本試算表「活動」「法師班表」「調班」工作表，提供給網頁 Index.html 顯示，並把網頁上的狀態修改寫回。
+ * 用途：讀取本試算表「活動」「法師班表」「調班」「待辦」工作表，提供給網頁 Index.html 顯示，並把網頁上的狀態修改寫回。
  * 安裝：在試算表選「擴充功能 > Apps Script」，把本檔貼到 Code.gs（程式碼.gs）。
  * 權限：@OnlyCurrentDoc 讓程式只能存取這一份試算表，不能讀取雲端硬碟的其他檔案。
  */
@@ -12,17 +12,20 @@
 /* ---------- 設定 ---------- */
 const str工作表名稱 = '活動';
 const str時區 = 'Asia/Taipei';
-const arr類別清單 = ['中台活動', '中台培訓', '精舍活動', '精舍課程'];
+const arr類別清單 = ['中台活動', '中台培訓', '精舍活動', '精舍課程', '私人行程'];
 const arr狀態清單 = ['', '已結束', '未結束', '已取消']; // 空白代表依日期自動判斷
 const str班表名稱 = '法師班表';
 const str調班名稱 = '調班';
 const arr班表欄位 = ['生效日', '結束日', '時間', '工作', '簡稱', '每天', '一', '二', '三', '四', '五', '六', '日', '隨堂顯示', '備註'];
 const arr調班欄位 = ['日期', '結束日期', '班別', '原法師', '改由', '備註'];
+const str待辦名稱 = '待辦';
+const arr待辦欄位 = ['編號', '日期', '內容', '完成'];
+const int待辦字數上限 = 500;
 const arr隨堂顯示清單 = ['', '有課才顯示', '依班表顯示'];
 const arr必要欄位 = ['編號', '開始日期', '結束日期', '類別', '日曆簡稱', '正式名稱', '狀態', '備註'];
 
 /* ---------- 網頁入口 ----------
- * 以下三個函式由 Google 或網頁直接呼叫，因此使用英文名稱，以確保能被正確辨識。 */
+ * 以下五個函式由 Google 或網頁直接呼叫，因此使用英文名稱，以確保能被正確辨識。 */
 
 /** v1.0 開啟網址時回傳行事曆網頁。 */
 function doGet() {
@@ -40,6 +43,18 @@ function apiGetData() {
 function apiSetStatus(str編號, str新狀態) {
   更新活動狀態_(String(str編號), String(str新狀態));
   return JSON.stringify(取得行事曆資料_());
+}
+
+/** v1.0 網頁呼叫：新增或修改一筆待辦。同一編號重複送出時只會留下一筆。 */
+function apiSaveTodo(str編號, str日期, str內容, bool完成) {
+  儲存待辦_(String(str編號), String(str日期), String(str內容), bool完成 === true);
+  return 'OK';
+}
+
+/** v1.0 網頁呼叫：刪除一筆待辦。已經不存在時視為完成。 */
+function apiDeleteTodo(str編號) {
+  刪除待辦_(String(str編號));
+  return 'OK';
 }
 
 /* ---------- 資料處理 ---------- */
@@ -95,7 +110,8 @@ function 取得行事曆資料_() {
   }
 
   const obj班表 = 取得班表_(obj試算表, str試算表時區, arr問題);
-  return { 活動: arr活動, 班表: obj班表, 問題: arr問題, 試算表網址: obj試算表.getUrl() };
+  const arr待辦 = 取得待辦_(obj試算表, str試算表時區, arr問題);
+  return { 活動: arr活動, 班表: obj班表, 待辦: arr待辦, 問題: arr問題, 試算表網址: obj試算表.getUrl() };
 }
 
 /* ---------- 法師班表 ---------- */
@@ -262,7 +278,129 @@ function 找出待編號的列_(arr全部) {
   return arr結果;
 }
 
+/* ---------- 待辦事項 ---------- */
+
+/**
+ * v1.0 讀取「待辦」工作表。
+ * 沒有這個工作表，或讀取失敗時回傳 null，網頁就不顯示待辦功能，活動不受影響。
+ */
+function 取得待辦_(obj試算表, str試算表時區, arr問題) {
+  const obj待辦頁 = obj試算表.getSheetByName(str待辦名稱);
+  if (!obj待辦頁) return null;
+  try {
+    補上待辦編號_(obj待辦頁);
+    const arr全部 = obj待辦頁.getDataRange().getValues();
+    const arr顯示 = obj待辦頁.getDataRange().getDisplayValues(); // 內容取畫面上的文字，避免「1/5」這類文字變成日期
+    const { int標題列, obj欄位 } = 尋找標題列_(arr全部, arr待辦欄位, str待辦名稱);
+    const arr待辦 = [];
+    for (let int列 = int標題列 + 1; int列 < arr全部.length; int列++) {
+      const str內容 = String(arr顯示[int列][obj欄位['內容']]).trim();
+      if (!str內容) continue;
+      const str日期 = 轉為日期文字_(arr全部[int列][obj欄位['日期']], str試算表時區);
+      if (!str日期) {
+        arr問題.push('「' + str待辦名稱 + '」第 ' + (int列 + 1) + ' 列：日期空白或格式有誤，未顯示。');
+        continue;
+      }
+      const any完成 = arr全部[int列][obj欄位['完成']];
+      arr待辦.push({
+        編號: String(arr全部[int列][obj欄位['編號']]).trim(),
+        日期: str日期,
+        內容: str內容,
+        完成: any完成 === true || /^(true|是|完成|v|✓)$/i.test(String(any完成).trim())
+      });
+    }
+    return arr待辦;
+  } catch (err) {
+    arr問題.push('待辦事項無法讀取，暫時不顯示：' + err.message);
+    return null;
+  }
+}
+
+/** v1.0 依編號新增或修改一列。 */
+function 儲存待辦_(str編號, str日期, str內容, bool完成) {
+  const str整理後 = str內容.replace(/\s+/g, ' ').trim();
+  if (!/^T[\w-]{6,60}$/.test(str編號)) throw new Error('待辦編號格式有誤，請重新載入。');
+  if (轉為日期文字_(str日期, str時區) !== str日期) throw new Error('待辦日期格式有誤。');
+  if (!str整理後) throw new Error('待辦內容是空白的。');
+  if (str整理後.length > int待辦字數上限) throw new Error('待辦內容請勿超過 ' + int待辦字數上限 + ' 個字。');
+
+  鎖定後執行_(() => {
+    const obj試算表 = SpreadsheetApp.getActiveSpreadsheet();
+    const obj待辦頁 = 取得待辦工作表_(obj試算表);
+    const arr全部 = obj待辦頁.getDataRange().getValues();
+    const { obj欄位 } = 尋找標題列_(arr全部, arr待辦欄位, str待辦名稱);
+    const arr新列 = arr全部[0].map(() => '');
+    arr新列[obj欄位['編號']] = str編號;
+    arr新列[obj欄位['日期']] = Utilities.parseDate(str日期, obj試算表.getSpreadsheetTimeZone(), 'yyyy-MM-dd');
+    arr新列[obj欄位['內容']] = "'" + str整理後; // 開頭的單引號讓試算表一律當成文字，不會變成公式或日期
+    arr新列[obj欄位['完成']] = bool完成;
+
+    const int位置 = 尋找待辦列_(arr全部, obj欄位, str編號);
+    if (int位置 < 0) {
+      obj待辦頁.appendRow(arr新列);
+      obj待辦頁.getRange(obj待辦頁.getLastRow(), obj欄位['完成'] + 1).insertCheckboxes().setValue(bool完成);
+    } else {
+      // 逐格寫入，不動使用者自行加上的其他欄位
+      arr待辦欄位.forEach((str欄) => obj待辦頁.getRange(int位置 + 1, obj欄位[str欄] + 1).setValue(arr新列[obj欄位[str欄]]));
+    }
+  });
+}
+
+/** v1.0 依編號刪除整列。 */
+function 刪除待辦_(str編號) {
+  鎖定後執行_(() => {
+    const obj待辦頁 = 取得待辦工作表_(SpreadsheetApp.getActiveSpreadsheet());
+    const arr全部 = obj待辦頁.getDataRange().getValues();
+    const { obj欄位 } = 尋找標題列_(arr全部, arr待辦欄位, str待辦名稱);
+    const int位置 = 尋找待辦列_(arr全部, obj欄位, str編號);
+    if (int位置 >= 0) obj待辦頁.deleteRow(int位置 + 1);
+  });
+}
+
+/** v1.0 直接在試算表新增的待辦沒有編號，讀取時補上；複製列造成的重複編號也會重編。 */
+function 補上待辦編號_(obj待辦頁) {
+  const 找出待補 = () => {
+    const arr全部 = obj待辦頁.getDataRange().getValues();
+    const { int標題列, obj欄位 } = 尋找標題列_(arr全部, arr待辦欄位, str待辦名稱);
+    const set已用 = new Set();
+    const arr待補 = [];
+    for (let int列 = int標題列 + 1; int列 < arr全部.length; int列++) {
+      if (String(arr全部[int列][obj欄位['內容']]).trim() === '') continue;
+      const str編號 = String(arr全部[int列][obj欄位['編號']]).trim();
+      if (!/^T[\w-]{6,60}$/.test(str編號) || set已用.has(str編號)) arr待補.push(int列);
+      else set已用.add(str編號);
+    }
+    return { arr待補: arr待補, int編號欄: obj欄位['編號'] };
+  };
+  if (!找出待補().arr待補.length) return;
+  鎖定後執行_(() => {
+    const { arr待補, int編號欄 } = 找出待補(); // 取得鎖之後重讀一次
+    arr待補.forEach((int列) => obj待辦頁.getRange(int列 + 1, int編號欄 + 1).setValue('T' + Utilities.getUuid()));
+  });
+}
+
+function 尋找待辦列_(arr全部, obj欄位, str編號) {
+  return arr全部.findIndex((arr列) => String(arr列[obj欄位['編號']]).trim() === str編號);
+}
+function 取得待辦工作表_(obj試算表) {
+  const obj待辦頁 = obj試算表.getSheetByName(str待辦名稱);
+  if (!obj待辦頁) throw new Error('找不到名為「' + str待辦名稱 + '」的工作表，請確認名稱沒有被改過。');
+  return obj待辦頁;
+}
+
 /* ---------- 共用工具 ---------- */
+
+/** v1.0 取得鎖之後才執行，避免電腦與手機同時寫入。 */
+function 鎖定後執行_(fn工作) {
+  const obj鎖 = LockService.getScriptLock();
+  if (!obj鎖.tryLock(10000)) throw new Error('試算表正在更新，請稍後再試一次。');
+  try {
+    fn工作();
+    SpreadsheetApp.flush();
+  } finally {
+    obj鎖.releaseLock();
+  }
+}
 
 /** v1.0 取得活動工作表，找不到時用中文說明原因。 */
 function 取得活動工作表_(obj試算表) {
