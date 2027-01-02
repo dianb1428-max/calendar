@@ -2,7 +2,7 @@
  * @OnlyCurrentDoc
  *
  * 普泉精舍 2027 線上行事曆：後端程式
- * 版本：v1.2（2027-01-02：加入待辦事項與「私人行程」類別）
+ * 版本：v1.3（2027-01-02：可在網頁新增、修改、刪除「私人行程」）
  *
  * 用途：讀取本試算表「活動」「法師班表」「調班」「待辦」工作表，提供給網頁 Index.html 顯示，並把網頁上的狀態修改寫回。
  * 安裝：在試算表選「擴充功能 > Apps Script」，把本檔貼到 Code.gs（程式碼.gs）。
@@ -21,11 +21,12 @@ const arr調班欄位 = ['日期', '結束日期', '班別', '原法師', '改�
 const str待辦名稱 = '待辦';
 const arr待辦欄位 = ['編號', '日期', '內容', '完成'];
 const int待辦字數上限 = 500;
+const str私人類別 = '私人行程'; // 網頁上只有這個類別可以新增、修改內容或刪除
 const arr隨堂顯示清單 = ['', '有課才顯示', '依班表顯示'];
 const arr必要欄位 = ['編號', '開始日期', '結束日期', '類別', '日曆簡稱', '正式名稱', '狀態', '備註'];
 
 /* ---------- 網頁入口 ----------
- * 以下五個函式由 Google 或網頁直接呼叫，因此使用英文名稱，以確保能被正確辨識。 */
+ * 以下七個函式由 Google 或網頁直接呼叫，因此使用英文名稱，以確保能被正確辨識。 */
 
 /** v1.0 開啟網址時回傳行事曆網頁。 */
 function doGet() {
@@ -55,6 +56,18 @@ function apiSaveTodo(str編號, str日期, str內容, bool完成) {
 function apiDeleteTodo(str編號) {
   刪除待辦_(String(str編號));
   return 'OK';
+}
+
+/** v1.0 網頁呼叫：新增或修改一筆私人行程，完成後回傳最新資料。同一編號重複送出時只會留下一筆。 */
+function apiSavePrivate(str編號, str行程) {
+  儲存私人行程_(String(str編號), JSON.parse(String(str行程)));
+  return JSON.stringify(取得行事曆資料_());
+}
+
+/** v1.0 網頁呼叫：刪除一筆私人行程，完成後回傳最新資料。其他類別不會被刪除。 */
+function apiDeletePrivate(str編號) {
+  刪除私人行程_(String(str編號));
+  return JSON.stringify(取得行事曆資料_());
 }
 
 /* ---------- 資料處理 ---------- */
@@ -111,7 +124,7 @@ function 取得行事曆資料_() {
 
   const obj班表 = 取得班表_(obj試算表, str試算表時區, arr問題);
   const arr待辦 = 取得待辦_(obj試算表, str試算表時區, arr問題);
-  return { 活動: arr活動, 班表: obj班表, 待辦: arr待辦, 問題: arr問題, 試算表網址: obj試算表.getUrl() };
+  return { 活動: arr活動, 班表: obj班表, 待辦: arr待辦, 問題: arr問題, 試算表網址: obj試算表.getUrl(), 可編輯私人行程: true };
 }
 
 /* ---------- 法師班表 ---------- */
@@ -276,6 +289,78 @@ function 找出待編號的列_(arr全部) {
     else set已用.add(str編號);
   }
   return arr結果;
+}
+
+/* ---------- 私人行程 ---------- */
+
+/**
+ * v1.0 依編號新增或修改「活動」工作表中的私人行程。
+ * 時間寫在日曆簡稱的開頭，例如「14:00 拜訪」。狀態欄不在這裡修改。
+ */
+function 儲存私人行程_(str編號, obj行程) {
+  const 整理 = (any值) => String(any值 === undefined || any值 === null ? '' : any值).replace(/\s+/g, ' ').trim();
+  const str名稱 = 整理(obj行程.名稱), str時間 = 整理(obj行程.時間), str備註 = 整理(obj行程.備註);
+  const str開始 = 整理(obj行程.開始), str結束 = 整理(obj行程.結束) || str開始;
+  if (!/^[AP][\w-]{1,60}$/.test(str編號)) throw new Error('行程編號格式有誤，請重新載入。');
+  if (!str名稱) throw new Error('請填寫行程名稱。');
+  if (str名稱.length > 100) throw new Error('行程名稱請勿超過 100 個字。');
+  if (str備註.length > 500) throw new Error('備註請勿超過 500 個字。');
+  if (str時間 && !/^([01]\d|2[0-3]):[0-5]\d$/.test(str時間)) throw new Error('開始時間格式有誤。');
+  if (轉為日期文字_(str開始, str時區) !== str開始 || 轉為日期文字_(str結束, str時區) !== str結束) throw new Error('日期格式有誤。');
+  if (str結束 < str開始) throw new Error('結束日期不能早於開始日期。');
+  const str簡稱 = (str時間 ? str時間 + ' ' : '') + str名稱;
+
+  鎖定後執行_(() => {
+    const obj試算表 = SpreadsheetApp.getActiveSpreadsheet();
+    const obj工作表 = 取得活動工作表_(obj試算表);
+    const arr全部 = obj工作表.getDataRange().getValues();
+    const obj欄位 = 建立欄位索引_(arr全部[0]);
+    const str試算表時區 = obj試算表.getSpreadsheetTimeZone();
+    const 轉日期 = (str日) => Utilities.parseDate(str日, str試算表時區, 'yyyy-MM-dd');
+    const 轉文字 = (str) => (str ? "'" + str : ''); // 開頭的單引號讓試算表一律當成文字，不會變成公式或日期
+    const int位置 = 尋找私人行程列_(arr全部, obj欄位, str編號);
+    const obj新值 = { 開始日期: 轉日期(str開始), 結束日期: 轉日期(str結束), 備註: 轉文字(str備註) };
+
+    if (int位置 < 0) {
+      if (!/^P/.test(str編號)) throw new Error('找不到這筆行程，可能已從試算表刪除，請重新載入。');
+      Object.assign(obj新值, { 編號: str編號, 類別: str私人類別, 日曆簡稱: 轉文字(str簡稱), 正式名稱: 轉文字(str簡稱), 資料來源: '網頁新增' });
+      const arr新列 = arr全部[0].map((any標題) => { const str欄 = String(any標題).trim(); return str欄 in obj新值 ? obj新值[str欄] : ''; });
+      obj工作表.appendRow(arr新列);
+      const int新列 = obj工作表.getLastRow();
+      // 日期的顯示格式比照第一筆活動
+      if (int新列 > 2) ['開始日期', '結束日期'].forEach((str欄) => {
+        const int欄 = obj欄位[str欄] + 1;
+        obj工作表.getRange(int新列, int欄).setNumberFormat(obj工作表.getRange(2, int欄).getNumberFormat());
+      });
+    } else {
+      // 名稱與時間沒有改動時，保留試算表中較完整的正式名稱
+      if (String(arr全部[int位置][obj欄位['日曆簡稱']]).trim() !== str簡稱) {
+        obj新值['日曆簡稱'] = 轉文字(str簡稱);
+        obj新值['正式名稱'] = 轉文字(str簡稱);
+      }
+      Object.keys(obj新值).forEach((str欄) => obj工作表.getRange(int位置 + 1, obj欄位[str欄] + 1).setValue(obj新值[str欄]));
+    }
+  });
+}
+
+/** v1.0 依編號刪除整列。已經不存在時視為完成。 */
+function 刪除私人行程_(str編號) {
+  鎖定後執行_(() => {
+    const obj工作表 = 取得活動工作表_(SpreadsheetApp.getActiveSpreadsheet());
+    const arr全部 = obj工作表.getDataRange().getValues();
+    const int位置 = 尋找私人行程列_(arr全部, 建立欄位索引_(arr全部[0]), str編號);
+    if (int位置 > 0) obj工作表.deleteRow(int位置 + 1);
+  });
+}
+
+/** v1.0 依編號找列。找到的若不是私人行程就中止，避免從網頁改到或刪到中台、精舍的活動。 */
+function 尋找私人行程列_(arr全部, obj欄位, str編號) {
+  if (!str編號) throw new Error('行程編號是空白的，請重新載入。');
+  const int位置 = arr全部.findIndex((arr列, int列) => int列 > 0 && String(arr列[obj欄位['編號']]).trim() === str編號);
+  if (int位置 > 0 && String(arr全部[int位置][obj欄位['類別']]).trim() !== str私人類別) {
+    throw new Error('這筆不是私人行程，請到試算表修改。');
+  }
+  return int位置;
 }
 
 /* ---------- 待辦事項 ---------- */

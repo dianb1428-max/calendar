@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <base target="_top">
-<!-- 普泉精舍 2027 線上行事曆：網頁 v1.6（2027-01-02：加入待辦事項與私人行程，手機版月曆移到最上方，當天班表可收納）。配色、農曆、節氣、國定假日與人物圖案沿用 2027 年曆 v9。 -->
+<!-- 普泉精舍 2027 線上行事曆：網頁 v1.7（2027-01-02：可新增、修改、刪除私人行程）。配色、農曆、節氣、國定假日與人物圖案沿用 2027 年曆 v9。 -->
 <style>
 :root{--ink:#1a1a1a;--mute:#6d6a66;--line:#d9d4cc;--paper:#fff;--bg:#f6f4f0;--red:#d0101c;--sun:#fdeef1;--sat:#ebf4fb;--blue:#1f3fa8;--gold:#ffd54a}
 *{box-sizing:border-box}
@@ -105,6 +105,21 @@ h1 b{color:var(--red);font:800 36px/1 Arial,sans-serif}
 .todo button:hover{color:var(--red)}
 .todobar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px}
 .todobar button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:7px 14px;font-size:14px}
+/* 私人行程表單 */
+.trip{display:block;width:100%;border:1px dashed #1f4e8c;color:#1f4e8c;background:#fff;border-radius:7px;padding:9px 12px;margin-top:8px;font-size:15px;min-height:42px}
+.trip:hover{border-style:solid}
+.form label{display:block;margin-top:12px;font-weight:700;font-size:14px}
+.form label small{font-weight:400;color:var(--mute);margin-left:6px}
+.form input,.form textarea{display:block;font:inherit;font-weight:400;font-size:16px;color:inherit;width:100%;min-width:0;min-height:42px;margin-top:4px;border:1px solid #b9b4ab;border-radius:6px;background:#fff;padding:7px 10px;-webkit-appearance:none;appearance:none;text-align:left}
+.form input::-webkit-date-and-time-value{text-align:left}
+.form input:focus,.form textarea:focus{border-color:#1a1a1a;outline:1px solid #1a1a1a}
+.pair{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 12px}
+.clash{background:#ffe8cc;color:#7a3b00;border-radius:7px;padding:8px 12px;margin-top:14px;font-size:14px;word-break:keep-all;overflow-wrap:anywhere}
+.clash div.hit{color:#b00010;font-weight:700}
+.ops{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:12px;font-size:14px}
+.ops button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:8px 18px}
+.ops button.del{color:#b00010}.ops button.sure{background:#b00010;color:#fff;border-color:#b00010}
+.foot button.go{background:#1f4e8c;color:#fff;border-color:#1f4e8c}.foot button:disabled,.ops button:disabled{opacity:.5}
 /* 手機用的活動清單 */
 .list{display:none;margin-top:14px}
 .list h3{font-size:16px;margin:0 0 8px}
@@ -258,6 +273,8 @@ let arr待辦 = null;        // 沒有「待辦」工作表，或後端仍是舊
 let bool顯示待辦 = 讀取記憶('顯示待辦', '是') === '是';
 let bool顯示班 = 讀取記憶('顯示班', '是') === '是';
 let set隱藏 = new Set(讀取記憶('隱藏類別', []));
+let bool可編輯行程 = false; // 後端是 v1.3 以上才會開啟
+let bool表單已改 = false;   // 表單有尚未儲存的內容
 let int檢視 = 0;          // 0 為全年，1–12 為月份
 let str目前活動 = '';      // 視窗中活動的編號
 let int上次讀取 = 0;
@@ -293,9 +310,11 @@ function 顯示狀態(obj) {
   if (obj.狀態 === '未結束') return '';
   return obj.結束 < 今天() ? 'done' : '';
 }
+/** v1.0 簡稱開頭的時間，例如「14:00 拜訪」取出 14:00；沒有時間則為空字串。 */
+function 開頭時間(obj) { const arr = obj.簡稱.match(/^(\d{1,2}:\d{2})\s/); return arr ? arr[1].padStart(5, '0') : ''; }
 function 可見活動(str起, str迄) {
   return arr活動.filter((o) => !set隱藏.has(o.類別) && o.開始 <= str迄 && o.結束 >= str起)
-    .sort((a, b) => a.開始.localeCompare(b.開始) || b.結束.localeCompare(a.結束) || a.編號.localeCompare(b.編號));
+    .sort((a, b) => a.開始.localeCompare(b.開始) || b.結束.localeCompare(a.結束) || 開頭時間(a).localeCompare(開頭時間(b)) || a.編號.localeCompare(b.編號));
 }
 
 /* ---------- 法師班表 ---------- */
@@ -397,9 +416,9 @@ let str待辦錯誤 = '';
 let arr編輯列 = [];           // 視窗中的待辦列
 let obj剛刪除 = null;
 
-function 新編號() {
+function 新編號(str開頭 = 'T') {
   const arr = crypto.getRandomValues(new Uint32Array(3));
-  return 'T' + [...arr].map((n) => n.toString(36)).join('').padEnd(6, '0');
+  return str開頭 + [...arr].map((n) => n.toString(36)).join('').padEnd(6, '0');
 }
 function 未完成待辦(str日) { return bool顯示待辦 && arr待辦 ? arr待辦.filter((o) => !o.完成 && (!str日 || o.日期 === str日)) : []; }
 function 筆數標籤(str日) {
@@ -555,6 +574,153 @@ function 待辦區塊(str日) {
   return [h, list, bar];
 }
 
+/* ---------- 私人行程 ---------- */
+
+/** v1.0 當天畫面的新增按鈕。 */
+function 新增行程按鈕(str日) {
+  if (!bool可編輯行程) return [];
+  const btn = 建立('button', 'trip', '＋ 新增私人行程');
+  btn.onclick = () => 開啟行程表單(null, str日);
+  return [btn];
+}
+
+/** v1.0 找出行程期間自己的班。時間落在值班時段內的列為重疊；沒有時間的班只列出名稱。最多列 7 天。 */
+function 行程撞班(str開始, str結束, str時間) {
+  const arr結果 = [];
+  if (!obj班表 || !obj班表.顯示法師) return arr結果;
+  const 分鐘 = (str) => Number(str.split(':')[0]) * 60 + Number(str.split(':')[1]);
+  for (let dat = new Date(str開始 + 'T00:00:00Z'), i = 0; i < 7; i++, dat.setUTCDate(dat.getUTCDate() + 1)) {
+    const str日 = dat.toISOString().slice(0, 10);
+    if (str日 > str結束) break;
+    const arr班 = 當天班次(str日).filter((o) => !o.每天相同 && 是否在班(o.法師));
+    if (!arr班.length) continue;
+    const arr重疊 = i || !str時間 ? [] : arr班.filter((o) => {
+      const arr = o.時間.match(/(\d{1,2}:\d{2})\D+(\d{1,2}:\d{2})/);
+      return arr && 分鐘(str時間) >= 分鐘(arr[1]) && 分鐘(str時間) < 分鐘(arr[2]);
+    });
+    arr結果.push({ 日期: str日, 班: arr班.map((o) => o.簡稱).join('・'), 重疊: arr重疊.map((o) => o.時間 + ' ' + o.工作).join('、') });
+  }
+  return arr結果;
+}
+
+/** v1.0 新增或修改私人行程的表單。obj 為 null 代表新增。 */
+function 開啟行程表單(obj, str日) {
+  收尾待辦();
+  const str編號 = obj ? obj.編號 : 新編號('P'); // 先決定編號，存檔失敗後重按也不會變成兩筆
+  const str表單 = '表單' + str編號;
+  str目前活動 = str表單; bool表單已改 = false;
+  const str原時間 = obj ? 開頭時間(obj) : '';
+  const box = $('div活動內容'), form = 建立('div', 'form');
+  const h = 建立('h2', '', obj ? '修改私人行程' : '新增私人行程'); h.id = 'h活動名稱';
+  const 欄位 = (str名, str說明, str標籤, str類型, str值) => {
+    const lab = 建立('label', '', str名), el = 建立(str標籤);
+    if (str說明) lab.append(建立('small', '', str說明));
+    if (str類型) el.type = str類型;
+    el.value = str值; lab.append(el);
+    el.oninput = () => { bool表單已改 = true; 訊息(''); 更新提醒(); };
+    return [lab, el];
+  };
+  const [lab名, 名] = 欄位('行程名稱', '', 'input', 'text', obj ? (str原時間 ? obj.簡稱.replace(/^\S+\s+/, '') : obj.簡稱) : '');
+  const [lab始, 始] = 欄位('日期', '', 'input', 'date', obj ? obj.開始 : str日);
+  const [lab時, 時] = 欄位('開始時間', '可不填', 'input', 'time', str原時間);
+  const [lab終, 終] = 欄位('結束日期', '跨日才需要改', 'input', 'date', obj ? obj.結束 : str日);
+  const [lab註, 註] = 欄位('備註', '可不填', 'textarea', '', obj ? obj.備註 : '');
+  名.maxLength = 100; 註.maxLength = 500; 註.rows = 2;
+  始.min = int年 + '-01-01'; 始.max = int年 + '-12-31'; 終.min = 始.value;
+  let str前一開始 = 始.value;
+  始.onchange = () => {
+    if (!始.value) return;
+    // 原本是單日，或結束日已早於新的開始日時，結束日跟著移動
+    if (終.value === str前一開始 || 終.value < 始.value) 終.value = 始.value;
+    終.min = str前一開始 = 始.value;
+    更新提醒();
+  };
+  const 提醒 = 建立('div', 'clash'); 提醒.setAttribute('role', 'status');
+  const 更新提醒 = () => {
+    const arr = 始.value && 終.value >= 始.value ? 行程撞班(始.value, 終.value, 時.value) : [];
+    提醒.hidden = !arr.length;
+    提醒.replaceChildren(...arr.flatMap((o) => [
+      ...(o.重疊 ? [建立('div', 'hit', '與值班時間重疊：' + o.重疊)] : []),
+      建立('div', '', 顯示日期(o.日期) + ' ' + obj班表.顯示法師 + '的班：' + o.班.replaceAll('・', '・\u200b'))
+    ]));
+  };
+  const pair = 建立('div', 'pair'), 空 = 建立('div');
+  pair.append(lab始, lab時, lab終, 空);
+  form.append(lab名, pair, lab註, 提醒);
+
+  const foot = 建立('div', 'foot'), msg = 建立('span', 'msg'), 右 = 建立('span', 'btns');
+  const 消 = 建立('button', '', '取消'), 存 = 建立('button', 'go', '儲存');
+  msg.id = 'p訊息'; msg.setAttribute('role', 'status');
+  const 訊息 = (str, bool錯) => { msg.textContent = str; msg.className = 'msg' + (bool錯 ? ' bad' : ''); };
+  const 返回 = () => { bool表單已改 = false; obj ? 開啟活動(obj.編號, str日) : 開啟當天(str日); };
+  消.onclick = 返回;
+  存.onclick = () => {
+    const obj新 = { 名稱: 名.value.trim(), 時間: 時.value, 開始: 始.value, 結束: 終.value || 始.value, 備註: 註.value.trim() };
+    if (!obj新.名稱) { 訊息('請填寫行程名稱。', true); 名.focus(); return; }
+    if (!obj每日[obj新.開始]) { 訊息('日期請選擇 ' + int年 + ' 年。', true); 始.focus(); return; }
+    if (obj新.結束 < obj新.開始) { 訊息('結束日期不能早於開始日期。', true); 終.focus(); return; }
+    const arr控制 = [名, 始, 時, 終, 註, 消, 存];
+    arr控制.forEach((el) => { el.disabled = true; });
+    訊息('儲存中…');
+    送出行程(str表單, (服務) => 服務.apiSavePrivate(str編號, JSON.stringify(obj新)), '「' + obj新.名稱 + '」', () => {
+      bool表單已改 = false;
+      // 新增的行程若屬於目前隱藏的類別，恢復顯示，避免以為沒有存進去
+      if (set隱藏.delete('私人行程')) { 寫入記憶('隱藏類別', [...set隱藏]); 繪製(); }
+      if (str目前活動 === str表單) { if (int檢視) 切換(Number(obj新.開始.slice(5, 7))); 開啟當天(obj新.開始); }
+    }, (str錯) => { arr控制.forEach((el) => { el.disabled = false; }); 訊息('沒有存成功：' + str錯, true); });
+  };
+  右.append(消, 存); foot.append(msg, 右);
+  box.replaceChildren(h, form, foot);
+  更新提醒();
+  顯示視窗();
+  if (!obj) 名.focus();
+}
+
+/** v1.0 送出新增、修改或刪除。視窗已關閉時，失敗訊息改顯示在月曆畫面。 */
+function 送出行程(str畫面, fn呼叫, str標示, fn成功, fn失敗) {
+  const int起始 = int待辦變動;
+  fn呼叫(google.script.run
+    .withSuccessHandler((str) => { 套用資料(str, int起始); fn成功(); })
+    .withFailureHandler((err) => {
+      if (str目前活動 === str畫面) fn失敗(err.message);
+      else 顯示提示(['私人行程' + str標示 + '沒有存成功：' + err.message], true);
+    }));
+}
+
+/** v1.0 活動畫面的修改與刪除按鈕，只有私人行程才有。刪除前先確認一次。 */
+function 行程操作(o, str來源日) {
+  if (!bool可編輯行程 || o.類別 !== '私人行程') return [];
+  const ops = 建立('div', 'ops');
+  const 平時 = () => {
+    const 改 = 建立('button', '', '修改內容'), 刪 = 建立('button', 'del', '刪除');
+    改.onclick = () => 開啟行程表單(o, str來源日 || o.開始);
+    刪.onclick = 確認;
+    ops.replaceChildren(改, 刪);
+  };
+  const 確認 = () => {
+    const 定 = 建立('button', 'sure', '確定刪除'), 不 = 建立('button', '', '不刪除'), 說 = 建立('span', '', '刪除後無法復原。');
+    不.onclick = 平時;
+    定.onclick = () => {
+      定.disabled = 不.disabled = true; 說.textContent = '刪除中…'; 說.className = 'msg';
+      送出行程(o.編號, (服務) => 服務.apiDeletePrivate(o.編號), '「' + o.簡稱 + '」', () => {
+        if (str目前活動 === o.編號) 開啟當天(str來源日 || o.開始);
+      }, (str錯) => { 定.disabled = 不.disabled = false; 說.textContent = '沒有刪除成功：' + str錯; 說.className = 'msg bad'; });
+    };
+    ops.replaceChildren(說, 定, 不);
+    不.focus();
+  };
+  平時();
+  return [ops];
+}
+
+/** v1.0 表單有未儲存的內容時，點視窗外面或按 Esc 不直接關閉。回傳 true 代表已攔下。 */
+function 攔下關閉() {
+  if (!bool表單已改) return false;
+  const el = $('p訊息');
+  if (el && !el.textContent) { el.textContent = '尚未儲存，請按「儲存」或「取消」。'; el.className = 'msg bad'; }
+  return true;
+}
+
 /* ---------- 與試算表溝通 ---------- */
 
 /** v1.0 讀取活動。讀取失敗時保留原本畫面並說明原因。 */
@@ -578,6 +744,7 @@ function 套用資料(str, int起始變動) {
   const obj = JSON.parse(str);
   arr活動 = obj.活動;
   obj班表 = obj.班表 || null;
+  bool可編輯行程 = obj.可編輯私人行程 === true;
   // 讀取期間有修改過待辦，或還有沒存完的，就保留畫面上的內容，等下次讀取再更新
   if (int起始變動 === int待辦變動 && !map待存.size) {
     arr待辦 = obj.待辦 || null;
@@ -837,7 +1004,7 @@ function 開啟當天(str日) {
     btn.onclick = () => 開啟活動(o.編號, str日);
     box.append(btn);
   });
-  box.append(...待辦區塊(str日), ...班表區塊(str日));
+  box.append(...新增行程按鈕(str日), ...待辦區塊(str日), ...班表區塊(str日));
   const foot = 建立('div', 'foot'), 關 = 建立('button', '', '關閉');
   關.onclick = () => $('dlg活動').close();
   foot.append(建立('span', 'msg', arr.length ? '點活動可修改狀態' : ''), 關);
@@ -847,7 +1014,7 @@ function 開啟當天(str日) {
 }
 function 當天活動(str日) {
   return arr活動.filter((o) => o.開始 <= str日 && o.結束 >= str日)
-    .sort((a, b) => arr類別.findIndex((c) => c[0] === a.類別) - arr類別.findIndex((c) => c[0] === b.類別) || a.編號.localeCompare(b.編號));
+    .sort((a, b) => arr類別.findIndex((c) => c[0] === a.類別) - arr類別.findIndex((c) => c[0] === b.類別) || 開頭時間(a).localeCompare(開頭時間(b)) || a.編號.localeCompare(b.編號));
 }
 function 顯示視窗() { if (!$('dlg活動').open) $('dlg活動').showModal(); $('dlg活動').scrollTop = 0; }
 
@@ -862,6 +1029,7 @@ function 開啟活動(str編號, str來源日) {
   box.replaceChildren(建立('span', 'cat ' + obj類別樣式[o.類別], o.類別), h,
     建立('p', '', 顯示日期(o.開始) + (o.結束 > o.開始 ? ' 至 ' + 顯示日期(o.結束) : '')));
   if (o.備註) box.append(建立('p', '', '備註：' + o.備註));
+  box.append(...行程操作(o, str來源日));
   const fs = 建立('fieldset');
   fs.append(建立('legend', '', '狀態'));
   arr狀態選項.forEach(([str值, str名, str說明]) => {
@@ -889,8 +1057,12 @@ function 開啟活動(str編號, str來源日) {
 /* ---------- 啟動 ---------- */
 document.querySelector('.page').classList.add('app');
 function 本月檢視() { return 今天().startsWith(int年 + '-') ? Number(今天().slice(5, 7)) : 0; }
-$('dlg活動').addEventListener('click', (e) => { if (e.target === $('dlg活動')) $('dlg活動').close(); });
-$('dlg活動').addEventListener('close', () => { str目前活動 = ''; 收尾待辦(); $('div活動內容').replaceChildren(); 繪製(); });
+$('dlg活動').addEventListener('click', (e) => { if (e.target === $('dlg活動') && !攔下關閉()) $('dlg活動').close(); });
+// 瀏覽器不一定讓 cancel 事件攔下 Esc，所以按鍵時也先檢查
+['cancel', 'keydown'].forEach((str事件) => $('dlg活動').addEventListener(str事件, (e) => {
+  if ((str事件 === 'cancel' || (e.key === 'Escape' && !e.isComposing)) && 攔下關閉()) e.preventDefault();
+}));
+$('dlg活動').addEventListener('close', () => { str目前活動 = ''; bool表單已改 = false; 收尾待辦(); $('div活動內容').replaceChildren(); 繪製(); });
 $('btn今天').onclick = () => 切換(本月檢視());
 $('btn重載').onclick = 載入;
 // 分頁放著隔天再看，或離開超過 5 分鐘回來時，自動更新內容與劃掉狀態
