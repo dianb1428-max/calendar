@@ -9,7 +9,7 @@
 | 位置 | 內容 | 版本 |
 |---|---|---|
 | `apps-script/Code.gs` | 後端：讀取與寫回 Google 試算表 | v1.2 |
-| `apps-script/Index.html` | 線上版網頁 | v1.5.1 |
+| `apps-script/Index.html` | 線上版網頁 | v1.6 |
 | `home-screen/` | iPhone 主畫面入口頁與圖示，由本儲存庫的 GitHub Pages 發布 | v1.0 |
 | `assets/` | Logo 原始檔 | |
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <base target="_top">
-<!-- 普泉精舍 2027 線上行事曆：網頁 v1.5.1（2027-01-02：加入待辦事項與私人行程，手機版月曆移到最上方）。配色、農曆、節氣、國定假日與人物圖案沿用 2027 年曆 v9。 -->
+<!-- 普泉精舍 2027 線上行事曆：網頁 v1.6（2027-01-02：加入待辦事項與私人行程，手機版月曆移到最上方，當天班表可收納）。配色、農曆、節氣、國定假日與人物圖案沿用 2027 年曆 v9。 -->
 <style>
 :root{--ink:#1a1a1a;--mute:#6d6a66;--line:#d9d4cc;--paper:#fff;--bg:#f6f4f0;--red:#d0101c;--sun:#fdeef1;--sat:#ebf4fb;--blue:#1f3fa8;--gold:#ffd54a}
 *{box-sizing:border-box}
@@ -79,6 +79,10 @@ h1 b{color:var(--red);font:800 36px/1 Arial,sans-serif}
 .roster small{display:block;color:var(--mute);font-size:12px;font-weight:400}
 .swap{display:inline-block;background:#7a3b00;color:#fff;border-radius:3px;font-size:11px;font-weight:700;padding:0 5px;margin-left:6px}
 .sect{font-size:15px;margin:18px 0 0}
+.fold-duty{margin-top:18px;border:1px solid var(--line);border-radius:8px;padding:0 12px}
+.fold-duty summary{cursor:pointer;padding:11px 0;font-size:15px;font-weight:700}
+.fold-duty summary span{display:block;font-size:13px;font-weight:400;color:#7a3b00;margin-top:2px;word-break:keep-all;overflow-wrap:anywhere}
+.fold-duty .roster{margin:0 0 8px}
 /* 待辦事項 */
 .filters .k7{background:#fff;color:var(--ink);border-color:#1a1a1a}
 .count{display:block;width:max-content;border:1px solid #1a1a1a;border-radius:4px;background:#fff;color:var(--ink);font-size:11px;font-weight:700;line-height:1.4;padding:0 5px;margin-top:3px}
@@ -362,7 +366,8 @@ function 繪製今日班() {
   p.hidden = !str摘要;
   p.textContent = str摘要 ? '今天 ' + 顯示日期(str今天) + ' ' + obj班表.顯示法師 + '：' + str摘要.replaceAll('・', '・\u200b') : '';
 }
-/** v1.0 當天完整班表，放在當天活動下方。 */
+let bool班表展開 = false; // 預設收合；展開後，這次開著網頁期間點其他日期也維持展開
+/** v1.1 當天完整班表，可收納。收合時標題仍列出自己的班，避免漏看。 */
 function 班表區塊(str日) {
   const arr = 當天班次(str日);
   if (!arr.length) return [];
@@ -374,9 +379,13 @@ function 班表區塊(str日) {
     tr.append(建立('td', '', o.時間), 建立('td', '', o.工作), td);
     table.append(tr);
   });
-  const arr結果 = [建立('h3', 'sect', '法師班表'), table];
-  if (arr.some((o) => o.依班表)) arr結果.push(建立('p', 'dayinfo', '隨堂依班表顯示，當天不一定有課。'));
-  return arr結果;
+  const det = 建立('details', 'fold-duty'), sum = 建立('summary', '', '法師班表'), str摘要 = 班次摘要(str日);
+  sum.append(建立('span', '', obj班表.顯示法師 + '：' + (str摘要 ? str摘要.replaceAll('・', '・\u200b') : '沒有排班')));
+  det.append(sum, table);
+  if (arr.some((o) => o.依班表)) det.append(建立('p', 'dayinfo', '隨堂依班表顯示，當天不一定有課。'));
+  det.open = bool班表展開;
+  sum.onclick = () => { bool班表展開 = !det.open; };
+  return [det];
 }
 
 /* ---------- 待辦事項 ---------- */
@@ -805,7 +814,7 @@ function 繪製全年() {
   return year;
 }
 
-/** v1.3 列出當天全部活動、法師班表與待辦；不受篩選影響，避免漏看。 */
+/** v1.4 列出當天全部活動、待辦與法師班表；不受篩選影響，避免漏看。 */
 function 開啟當天(str日) {
   收尾待辦();
   str目前活動 = '';
@@ -828,7 +837,7 @@ function 開啟當天(str日) {
     btn.onclick = () => 開啟活動(o.編號, str日);
     box.append(btn);
   });
-  box.append(...班表區塊(str日), ...待辦區塊(str日));
+  box.append(...待辦區塊(str日), ...班表區塊(str日));
   const foot = 建立('div', 'foot'), 關 = 建立('button', '', '關閉');
   關.onclick = () => $('dlg活動').close();
   foot.append(建立('span', 'msg', arr.length ? '點活動可修改狀態' : ''), 關);
