@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <base target="_top">
-<!-- 普泉精舍 2027 線上行事曆：網頁 v1.7（2027-01-02：可新增、修改、刪除私人行程）。配色、農曆、節氣、國定假日與人物圖案沿用 2027 年曆 v9。 -->
+<!-- 普泉精舍 2027 線上行事曆：網頁 v1.8（2027-01-02：主畫面不再列出待辦，手機版當月活動可收納）。配色、農曆、節氣、國定假日與人物圖案沿用 2027 年曆 v9。 -->
 <style>
 :root{--ink:#1a1a1a;--mute:#6d6a66;--line:#d9d4cc;--paper:#fff;--bg:#f6f4f0;--red:#d0101c;--sun:#fdeef1;--sat:#ebf4fb;--blue:#1f3fa8;--gold:#ffd54a}
 *{box-sizing:border-box}
@@ -88,13 +88,6 @@ h1 b{color:var(--red);font:800 36px/1 Arial,sans-serif}
 .count{display:block;width:max-content;border:1px solid #1a1a1a;border-radius:4px;background:#fff;color:var(--ink);font-size:11px;font-weight:700;line-height:1.4;padding:0 5px;margin-top:3px}
 .count.late{border-color:var(--red);color:var(--red)}
 .head .count{display:none}
-.pending{background:var(--paper);border:1px solid #1a1a1a;border-radius:8px;margin:0 0 14px;padding:0 14px}
-.pending summary{cursor:pointer;padding:10px 0;font-weight:700}
-.pending summary em{font-style:normal;color:var(--red);margin-left:8px}
-.pending div{max-height:190px;overflow:auto;margin-bottom:8px}
-.pending button{display:grid;grid-template-columns:96px 1fr;gap:8px;width:100%;border:0;border-top:1px solid var(--line);background:none;text-align:left;padding:9px 0;font-size:14px;overflow-wrap:anywhere}
-.pending button:hover{text-decoration:underline}
-.pending .late span:first-child{color:var(--red);font-weight:700}
 .todo{display:grid;grid-template-columns:32px 1fr 40px;align-items:start;border-top:1px solid var(--line);padding:5px 0}
 .todo:first-child{border-top:0}
 .todo input{width:22px;height:22px;margin:9px 0 0 2px;accent-color:#1a1a1a}
@@ -122,7 +115,10 @@ h1 b{color:var(--red);font:800 36px/1 Arial,sans-serif}
 .foot button.go{background:#1f4e8c;color:#fff;border-color:#1f4e8c}.foot button:disabled,.ops button:disabled{opacity:.5}
 /* 手機用的活動清單 */
 .list{display:none;margin-top:14px}
-.list h3{font-size:16px;margin:0 0 8px}
+.list details{background:var(--paper);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.list summary{cursor:pointer;padding:11px 14px;font-size:16px;font-weight:700}
+.list summary span{font-weight:400;font-size:14px;color:var(--mute);margin-left:8px}
+.list .none{border-top:1px solid var(--line);border-radius:0}
 .row{display:grid;grid-template-columns:112px 1fr;gap:10px;width:100%;border:0;border-top:1px solid var(--line);background:var(--paper);padding:10px 12px;text-align:left;align-items:start}
 .row .ev{margin:0;justify-self:start;font-size:15px}
 .row:hover .ev{box-shadow:none}
@@ -185,9 +181,9 @@ dialog::backdrop{background:#0007}
  .num{font-size:18px}.sub{font-size:11px}.fest{font-size:10px;letter-spacing:-.4px}.head img{display:none}
  .dots{display:flex}.dots .pts{margin:2px}
  .list,.today-duty{display:block}
- /* 手機版順序：標題、月曆、今天的班、未完成待辦、提示、月份、類別、按鈕、當月清單 */
+ /* 手機版順序：標題、月曆、今天的班、未存成功的待辦、提示、月份、類別、按鈕、當月清單 */
  .app{display:flex;flex-direction:column;padding-top:8px}.app main,.app header{display:contents}
- .app main>*{order:1}.app .today-duty{order:2;margin:12px 0 0}.app #div未完成{order:3}.app #div提示{order:4}.app #div未完成>:first-child,.app #div提示>:first-child{margin-top:12px;margin-bottom:0}
+ .app main>*{order:1}.app .today-duty{order:2;margin:12px 0 0}.app #div未存待辦{order:3}.app #div提示{order:4}.app #div未存待辦>:first-child,.app #div提示>:first-child{margin-top:12px;margin-bottom:0}
  .app .months{order:5;margin:12px 0}.app .filters{order:6}.app .tools{order:7}.app .list{order:8;margin-top:18px}.app h1,.app .era{order:0}.app .era{margin:2px 0 10px}.week>.duty,.today-duty[hidden]{display:none}.head .count{display:block;font-size:10px;padding:0 3px;margin:0 auto 2px}
 }
 @media(max-width:480px){.year{grid-template-columns:1fr}}
@@ -209,7 +205,7 @@ dialog::backdrop{background:#0007}
   <div class="filters" id="div篩選" role="group" aria-label="依類別篩選"></div>
   <div id="div提示" aria-live="polite"></div>
   <p class="today-duty" id="p今日班" hidden></p>
-  <div id="div未完成"></div>
+  <div id="div未存待辦"></div>
   <main id="main內容"><p class="none">正在讀取活動…</p></main>
 </div>
 <dialog id="dlg活動" aria-labelledby="h活動名稱"><div class="box" id="div活動內容"></div></dialog>
@@ -420,9 +416,8 @@ function 新編號(str開頭 = 'T') {
   const arr = crypto.getRandomValues(new Uint32Array(3));
   return str開頭 + [...arr].map((n) => n.toString(36)).join('').padEnd(6, '0');
 }
-function 未完成待辦(str日) { return bool顯示待辦 && arr待辦 ? arr待辦.filter((o) => !o.完成 && (!str日 || o.日期 === str日)) : []; }
 function 筆數標籤(str日) {
-  const int數 = 未完成待辦(str日).length;
+  const int數 = bool顯示待辦 && arr待辦 ? arr待辦.filter((o) => !o.完成 && o.日期 === str日).length : 0;
   return int數 ? 建立('span', 'count' + (str日 < 今天() ? ' late' : ''), '待辦 ' + int數) : '';
 }
 
@@ -461,35 +456,16 @@ function 更新待辦訊息() {
     el.textContent = str待辦錯誤 ? '沒有存成功：' + str待辦錯誤 : map待存.size ? '儲存中…' : int待辦變動 ? '已儲存' : '';
     $('span待辦重試').replaceChildren(...(str待辦錯誤 ? [重試()] : []));
   }
-  繪製未完成(重試);
+  繪製未存待辦(重試);
 }
 
-/** v1.0 月曆上方的未完成清單，依日期排列，過期的以紅字標示。 */
-function 繪製未完成(重試) {
-  const div = $('div未完成');
-  const bool捲動 = div.querySelector('.pending div');
-  const int捲動 = bool捲動 ? bool捲動.scrollTop : 0;
+/** v1.1 待辦只在點開日期時顯示；月曆上方只在有待辦沒存成功時提示。 */
+function 繪製未存待辦(重試) {
+  const div = $('div未存待辦');
   div.replaceChildren();
-  if (str待辦錯誤 && 重試) {
-    const box = 建立('div', 'notice bad', '有 ' + map待存.size + ' 筆待辦還沒存到試算表：' + str待辦錯誤 + ' ');
-    box.append(重試()); div.append(box);
-  }
-  const arr = 未完成待辦().sort((a, b) => a.日期.localeCompare(b.日期));
-  if (!arr.length) return;
-  const str今天 = 今天(), int過期 = arr.filter((o) => o.日期 < str今天).length;
-  const det = 建立('details', 'pending'), sum = 建立('summary', '', '未完成待辦 ' + arr.length + ' 筆'), list = 建立('div');
-  if (int過期) sum.append(建立('em', '', '過期 ' + int過期 + ' 筆'));
-  det.open = 讀取記憶('待辦展開', '是') === '是';
-  sum.onclick = () => 寫入記憶('待辦展開', det.open ? '否' : '是');
-  arr.forEach((o) => {
-    const btn = 建立('button', o.日期 < str今天 ? 'late' : '');
-    btn.append(建立('span', '', o.日期 === str今天 ? '今天' : 顯示日期(o.日期)), 建立('span', '', o.內容));
-    btn.onclick = () => { 切換(Number(o.日期.slice(5, 7))); 開啟當天(o.日期); $('h待辦').scrollIntoView({ block: 'start' }); };
-    list.append(btn);
-  });
-  det.append(sum, list);
-  div.append(det);
-  list.scrollTop = int捲動;
+  if (!str待辦錯誤) return;
+  const box = 建立('div', 'notice bad', '有 ' + map待存.size + ' 筆待辦還沒存到試算表：' + str待辦錯誤 + ' ');
+  box.append(重試()); div.append(box);
 }
 
 /** v1.0 把一列的內容存入清單。空白列不儲存；原有內容被清空時，離開該列才刪除。 */
@@ -834,7 +810,7 @@ function 班表按鈕() {
   return [btn];
 }
 
-/** v1.0 顯示或隱藏月曆上的待辦筆數與未完成清單。 */
+/** v1.0 顯示或隱藏月曆上的待辦筆數。 */
 function 待辦按鈕() {
   if (!arr待辦) return [];
   const btn = 建立('button', 'k7', '待辦');
@@ -938,19 +914,22 @@ function 繪製單月(int月) {
   return [sec, 繪製清單(int月, int天數)];
 }
 
-/** v1.0 手機版在月曆下方列出當月活動，因為格子太窄放不下文字。 */
+/** v1.1 手機版在月曆下方列出當月活動，因為格子太窄放不下文字。預設收合，並記住上次的展開狀態。 */
 function 繪製清單(int月, int天數) {
-  const sec = 建立('section', 'list');
-  sec.append(建立('h3', '', int月 + ' 月活動'));
+  const sec = 建立('section', 'list'), det = 建立('details'), sum = 建立('summary', '', int月 + ' 月活動');
   const arr = 可見活動(日期文字(int月, 1), 日期文字(int月, int天數));
-  if (!arr.length) sec.append(建立('p', 'none', '這個月沒有符合的活動。'));
+  sum.append(建立('span', '', arr.length + ' 筆'));
+  det.append(sum); sec.append(det);
+  det.open = 讀取記憶('清單展開', '否') === '是';
+  sum.onclick = () => 寫入記憶('清單展開', det.open ? '否' : '是');
+  if (!arr.length) det.append(建立('p', 'none', '這個月沒有符合的活動。'));
   arr.forEach((o) => {
     const btn = 建立('button', 'row');
     const 日 = 建立('span', 'when', 顯示日期(o.開始));
     if (o.結束 > o.開始) 日.append(建立('br'), '至 ' + 顯示日期(o.結束));
     btn.append(日, 活動色塊(o, 'span'));
     btn.onclick = () => 開啟活動(o.編號);
-    sec.append(btn);
+    det.append(btn);
   });
   return sec;
 }
